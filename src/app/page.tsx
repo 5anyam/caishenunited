@@ -303,7 +303,7 @@ export default function Homepage() {
               {[
                 { 
                   name: 'Apple', 
-                  models: 'iPhone 17 Pro, 16, 15 & more',
+                  models: 'iPhone 18, 17, 16, 15, 14, Girlish Covers & more',
                   link: '/apple',
                   logo: '/apple.svg',
                   bgColor: 'bg-gradient-to-br from-gray-50 to-gray-100',
