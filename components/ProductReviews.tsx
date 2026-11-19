@@ -73,9 +73,8 @@ const ProductReviews: React.FC<ProductReviewsProps> = ({ productId, productName 
     rating: 0,
   });
 
-  const API_BASE = 'https://cms.edaperfumes.com/wp-json/wc/v3';
-  const CONSUMER_KEY = 'ck_b1a13e4236dd41ec9b8e6a1720a69397ddd12da6';
-  const CONSUMER_SECRET = 'cs_d8439cfabc73ad5b9d82d1d3facea6711f24dfd1';
+  // Hidden honeypot field to catch spam bots
+  const [website, setWebsite] = useState<string>('');
 
   useEffect(() => {
     if (productId) {
@@ -98,12 +97,7 @@ const ProductReviews: React.FC<ProductReviewsProps> = ({ productId, productName 
     try {
       setLoading(true);
 
-      const url =
-        `${API_BASE}/products/reviews?product=${productId}` +
-        `&consumer_key=${CONSUMER_KEY}&consumer_secret=${CONSUMER_SECRET}` +
-        `&per_page=100&status=approved`;
-
-      const res = await fetch(url);
+      const res = await fetch(`/api/reviews?product=${productId}`, { cache: 'no-store' });
       if (!res.ok) {
         setReviews([]);
         return;
@@ -135,7 +129,7 @@ const ProductReviews: React.FC<ProductReviewsProps> = ({ productId, productName 
 
   const submitReview = async (e: React.FormEvent<HTMLFormElement>): Promise<void> => {
     e.preventDefault();
-    if (!formData.reviewer || !formData.review || formData.rating === 0) {
+    if (!formData.reviewer || !formData.reviewer_email || !formData.review || formData.rating === 0) {
       toast({
         title: 'Error',
         description: 'Please fill all fields and select a rating',
@@ -145,27 +139,24 @@ const ProductReviews: React.FC<ProductReviewsProps> = ({ productId, productName 
     }
     setSubmitting(true);
     try {
-      const url =
-        `${API_BASE}/products/reviews?consumer_key=${CONSUMER_KEY}&consumer_secret=${CONSUMER_SECRET}`;
-
       const payload = {
         product_id: productId,
         review: formData.review,
         reviewer: formData.reviewer,
-        reviewer_email: formData.reviewer_email || '',
+        reviewer_email: formData.reviewer_email,
         rating: formData.rating,
-        status: 'approved',
-      } as const;
+        website,
+      };
 
-      const res = await fetch(url, {
+      const res = await fetch('/api/reviews', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
 
       if (!res.ok) {
-        const errTxt = await res.text();
-        throw new Error(errTxt || 'Failed to submit review');
+        const err = (await res.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(err?.error || 'Failed to submit review');
       }
 
       toast({ 
@@ -223,7 +214,7 @@ const ProductReviews: React.FC<ProductReviewsProps> = ({ productId, productName 
       : 0;
 
   return (
-    <section className="bg-gradient-to-b from-white to-gray-50 border-t border-gray-100">
+    <section id="reviews" className="scroll-mt-24 bg-gradient-to-b from-white to-gray-50 border-t border-gray-100">
       {/* Premium Header */}
       <div className="py-16 text-center relative overflow-hidden">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_var(--tw-gradient-stops))] from-[#F5E6D3]/10 via-transparent to-transparent" />
@@ -296,6 +287,16 @@ const ProductReviews: React.FC<ProductReviewsProps> = ({ productId, productName 
                 <h3 className="text-xl font-light text-gray-900 tracking-wide">Share Your Experience</h3>
               </div>
               
+              <input
+                type="text"
+                tabIndex={-1}
+                autoComplete="off"
+                aria-hidden="true"
+                value={website}
+                onChange={(e) => setWebsite(e.target.value)}
+                className="hidden"
+                name="website"
+              />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                 <div>
                   <label className="block text-[10px] font-medium text-gray-600 mb-3 uppercase tracking-[0.2em]">
@@ -314,10 +315,11 @@ const ProductReviews: React.FC<ProductReviewsProps> = ({ productId, productName 
                 </div>
                 <div>
                   <label className="block text-[10px] font-medium text-gray-600 mb-3 uppercase tracking-[0.2em]">
-                    Email
+                    Email <span className="text-[#D4AF37]">*</span>
                   </label>
                   <input
                     type="email"
+                    required
                     value={formData.reviewer_email}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                       setFormData((s) => ({ ...s, reviewer_email: e.target.value }))

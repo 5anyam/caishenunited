@@ -439,15 +439,29 @@ export default function ProductClient({
 
             {/* Rating */}
             <div className="flex items-center gap-4 pb-8 border-b border-gray-100">
-              <div className="flex items-center gap-1">
-                {[...Array(5)].map((_, i) => (
-                  <Star
-                    key={i}
-                    className="w-4 h-4 text-[#9e734d] fill-[#9e734d] drop-shadow-[0_0_4px_rgba(158,115,77,0.3)]"
-                  />
-                ))}
-              </div>
-              <span className="text-xs text-gray-600 font-light">4.8 (247 reviews)</span>
+              {(product.rating_count ?? 0) > 0 ? (
+                <a href="#reviews" className="flex items-center gap-2">
+                  <div className="flex items-center gap-1">
+                    {[...Array(5)].map((_, i) => (
+                      <Star
+                        key={i}
+                        className={`w-4 h-4 ${
+                          i < Math.round(parseFloat(product.average_rating || '0'))
+                            ? 'text-[#9e734d] fill-[#9e734d] drop-shadow-[0_0_4px_rgba(158,115,77,0.3)]'
+                            : 'text-gray-300'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                  <span className="text-xs text-gray-600 font-light">
+                    {parseFloat(product.average_rating || '0').toFixed(1)} ({product.rating_count} review{product.rating_count === 1 ? '' : 's'})
+                  </span>
+                </a>
+              ) : (
+                <a href="#reviews" className="text-xs text-gray-600 font-light underline underline-offset-4 hover:text-[#9e734d]">
+                  Be the first to review
+                </a>
+              )}
               <button
                 onClick={() => setIsWishlisted(!isWishlisted)}
                 className="ml-auto group"

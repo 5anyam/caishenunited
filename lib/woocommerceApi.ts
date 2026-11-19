@@ -68,6 +68,8 @@ export interface Product {
   type?: 'simple' | 'variable' | 'grouped' | 'external';  // ⭐ ADDED
   variations?: number[];  // ⭐ ADDED
   categories?: WCCategoryRef[];
+  average_rating?: string;
+  rating_count?: number;
 }
 
 export interface Category {

@@ -9,20 +9,58 @@ import { fetchProducts } from '../../../lib/woocommerceApi';
 import { productToSlug } from '../../../lib/slug';
 
 // --- CONSTANTS ---
-// Using generic images for the category thumbnails to match the clean "icon" look
-// You can replace these src URLs with your actual transparent PNGs for better results
-const IPHONE_SERIES = [
-  { id: '18', name: 'iPhone 18 Series', icon: 'iphone', keywords: ['iphone 18', '18 pro'] },
-  { id: 'girlish', name: 'Girlish Covers', icon: 'iphone', keywords: ['girlish'] },
-  { id: '17', name: 'iPhone 17 Series', icon: 'iphone', keywords: ['iphone 17', '17 pro'] },
-  { id: '16', name: 'iPhone 16 Series', icon: 'iphone', keywords: ['iphone 16', '16 pro'] },
-  { id: '15', name: 'iPhone 15 Series', icon: 'iphone', keywords: ['iphone 15', '15 pro'] },
-  { id: '14', name: 'iPhone 14 Series', icon: 'iphone', keywords: ['iphone 14', '14 pro'] },
-  { id: 'older', name: 'Classic iPhones', icon: 'iphone', keywords: ['iphone 13', 'iphone 12', 'iphone 11'] },
-  // Added extra categories to match the vibe of the screenshot if needed later
-  // { id: 'accessories', name: 'Accessories', icon: 'case', keywords: ['case', 'cover'] },
+// Folders are managed in WordPress: Products → Shop by Device (Caishen Device Categories plugin).
+// This list is only a fallback if the plugin feed is unreachable or empty.
+const DEVICE_PARENT_SLUG = 'apple';
+const DEVICE_FEED_URL = `https://cms.caishenunited.com/wp-json/caishen/v1/device-categories/${DEVICE_PARENT_SLUG}`;
+
+interface Folder {
+  key: string;
+  name: string;
+  image?: string;
+  keywords: string[];
+  categoryId?: number;
+}
+
+const FALLBACK_FOLDERS: Folder[] = [
+  { key: '18', name: 'iPhone 18 Series', keywords: ['iphone 18'] },
+  { key: 'girlish', name: 'Girlish Covers', keywords: ['girlish'] },
+  { key: '17', name: 'iPhone 17 Series', keywords: ['iphone 17'] },
+  { key: '16', name: 'iPhone 16 Series', keywords: ['iphone 16'] },
+  { key: '15', name: 'iPhone 15 Series', keywords: ['iphone 15'] },
+  { key: '14', name: 'iPhone 14 Series', keywords: ['iphone 14'] },
+  { key: 'older', name: 'Classic iPhones', keywords: ['iphone 13', 'iphone 12', 'iphone 11', 'iphone x', 'iphone se'] },
 ];
 
+interface FeedChild {
+  id: number;
+  name: string;
+  slug: string;
+  image?: string;
+  keywords?: string[];
+}
+
+async function fetchFolders(): Promise<{ title: string; folders: Folder[] }> {
+  try {
+    const res = await fetch(DEVICE_FEED_URL);
+    if (!res.ok) throw new Error(String(res.status));
+    const data = (await res.json()) as { parent?: { name?: string }; children?: FeedChild[] };
+    const children = Array.isArray(data.children) ? data.children : [];
+    if (children.length === 0) throw new Error('empty');
+    return {
+      title: data.parent?.name || 'Apple',
+      folders: children.map((c) => ({
+        key: c.slug,
+        name: c.name,
+        image: c.image || undefined,
+        keywords: (c.keywords || []).map((k) => k.toLowerCase()).filter(Boolean),
+        categoryId: c.id,
+      })),
+    };
+  } catch {
+    return { title: 'Apple', folders: FALLBACK_FOLDERS };
+  }
+}
 
 // --- TYPES ---
 interface Category {
@@ -54,25 +92,19 @@ interface Product {
 }
 
 // --- HELPER FUNCTIONS ---
-function detectSeries(productName: string): string {
-  const lowerName = productName.toLowerCase();
-  if (lowerName.includes('iphone 18')) return '18';
-  if (lowerName.includes('iphone 17')) return '17';
-  if (lowerName.includes('iphone 16')) return '16';
-  if (lowerName.includes('iphone 15')) return '15';
-  if (lowerName.includes('iphone 14')) return '14';
-  if (['iphone 13', 'iphone 12', 'iphone 11', 'iphone x', 'iphone se'].some(k => lowerName.includes(k))) return 'older';
-  return 'other';
+// A product belongs to a folder if it's assigned to that category, or its name
+// (or one of its category slugs) contains one of the folder's keywords.
+function inFolder(product: Product, folder: Folder): boolean {
+  if (folder.categoryId && product.categories?.some(c => c.id === folder.categoryId)) return true;
+  if (folder.keywords.length === 0) return false;
+  const haystack = [
+    product.name,
+    ...(product.categories || []).map(c => (c.slug || c.name).replace(/-/g, ' ')),
+  ].join(' | ').toLowerCase();
+  return folder.keywords.some(k => haystack.includes(k));
 }
 
-// Girlish covers also stay in their own series folder
-function matchesCategory(product: Product, categoryId: string): boolean {
-  if (categoryId === 'girlish') {
-    return product.name.toLowerCase().includes('girlish') ||
-      !!product.categories?.some(c => (c.slug || c.name).toLowerCase().includes('girlish'));
-  }
-  return detectSeries(product.name) === categoryId;
-}
+const isChargerProtector = (p: Product) => !!p.categories?.some(c => c.slug === 'charger-covers');
 
 function getIphoneVersion(name: string): number {
   const match = name.match(/iphone\s*(\d+)/i);
@@ -86,51 +118,68 @@ export default function AppleCollectionPage() {
   const [searchInput, setSearchInput] = useState('');
 
   // FETCH DATA
-  const { data: products } = useQuery<Product[]>({
+  const { data: folderData } = useQuery({
+    queryKey: ['device-folders', DEVICE_PARENT_SLUG],
+    queryFn: fetchFolders,
+    staleTime: 60_000,
+  });
+  const folders = folderData?.folders ?? FALLBACK_FOLDERS;
+  const pageTitle = folderData?.title ?? 'Apple';
+  const activeFolder = folders.find(f => f.key === activeCategory) || null;
+
+  const { data: allProducts } = useQuery<Product[]>({
     queryKey: ['apple-products'],
     queryFn: async () => {
       const result = await fetchProducts();
-      return ((result || []) as unknown as Product[]).filter((p) =>
-        // Charger protectors mention "iPhone 18/20W" but aren't phone covers
-        !p.categories?.some(c => c.slug === 'charger-covers') && (
-          p.name.toLowerCase().includes('iphone') ||
-          p.categories?.some(c => c.name.toLowerCase().includes('apple'))
-        )
-      );
+      // Charger protectors mention "iPhone 18/20W" but aren't phone covers
+      return ((result || []) as unknown as Product[]).filter((p) => !isChargerProtector(p));
     },
     staleTime: 60_000,
   });
 
+  const products = useMemo(() => {
+    if (!allProducts) return undefined;
+    return allProducts.filter((p) =>
+      p.name.toLowerCase().includes('iphone') ||
+      p.categories?.some(c => c.name.toLowerCase().includes('apple')) ||
+      folders.some(f => f.categoryId && p.categories?.some(c => c.id === f.categoryId))
+    );
+  }, [allProducts, folders]);
+
+  const searchTerm = searchInput.trim().toLowerCase();
+
   // FILTER LOGIC
   const results = useMemo(() => {
     if (!products) return [];
-    const filtered = activeCategory 
-      ? products.filter(p => matchesCategory(p, activeCategory))
+    let filtered = activeFolder
+      ? products.filter(p => inFolder(p, activeFolder))
       : products;
+    if (searchTerm) filtered = filtered.filter(p => p.name.toLowerCase().includes(searchTerm));
 
-    return filtered.sort((a, b) => {
+    return [...filtered].sort((a, b) => {
       const verA = getIphoneVersion(a.name);
       const verB = getIphoneVersion(b.name);
       if (verA !== verB) return verB - verA; 
       return parseFloat(b.price || '0') - parseFloat(a.price || '0');
     });
-  }, [products, activeCategory]);
+  }, [products, activeFolder, searchTerm]);
 
   // HELPER: Get first image for category thumbnail
-  const getSeriesImage = (seriesId: string) => {
+  const getSeriesImage = (folder: Folder) => {
+    if (folder.image) return folder.image;
     if (!products) return null;
-    const rep = products.find(p => matchesCategory(p, seriesId));
+    const rep = products.find(p => inFolder(p, folder));
     return rep?.images?.[0]?.src || null;
   };
 
 
   // --- RENDER HELPERS ---
-  const CategoryRow = ({ series }: { series: typeof IPHONE_SERIES[0] }) => {
-    const imageSrc = getSeriesImage(series.id);
+  const CategoryRow = ({ series }: { series: Folder }) => {
+    const imageSrc = getSeriesImage(series);
     
     return (
       <div 
-        onClick={() => setActiveCategory(series.id)}
+        onClick={() => setActiveCategory(series.key)}
         className="flex items-stretch gap-4 cursor-pointer group"
       >
         {/* Left Square (Image) */}
@@ -184,7 +233,7 @@ export default function AppleCollectionPage() {
                <ArrowLeft className="w-6 h-6" />
              </button>
              <h1 className="text-2xl font-bold tracking-tight">
-               {IPHONE_SERIES.find(s => s.id === activeCategory)?.name}
+               {activeFolder?.name}
              </h1>
            </div>
         )}
@@ -193,12 +242,12 @@ export default function AppleCollectionPage() {
       <div className="max-w-2xl mx-auto px-4 mt-4">
         
         {/* VIEW 1: CATEGORY LIST (Reference Style) */}
-        {!activeCategory ? (
+        {!activeCategory && !searchTerm ? (
           <div className="space-y-4">
-            <h2 className="text-xl font-bold px-1 mb-4">Apple</h2>
+            <h2 className="text-xl font-bold px-1 mb-4">{pageTitle}</h2>
             <div className="flex flex-col gap-4">
-              {IPHONE_SERIES.map((series) => (
-                <CategoryRow key={series.id} series={series} />
+              {folders.map((series) => (
+                <CategoryRow key={series.key} series={series} />
               ))}
             </div>
           </div>
