@@ -10,6 +10,7 @@ export default function OrderConfirmation() {
   const amount = params.get('amount');
   const customer = params.get('customer');
   const email = params.get('email');
+  const isCod = params.get('cod') === '1';
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-white">
@@ -20,11 +21,19 @@ export default function OrderConfirmation() {
           Your order <b>#{wcOrderId}</b> has been received and is being processed.
         </p>
         <div className="mb-4">
-          <div className="text-sm text-gray-500">Order Amount: <span className="font-medium">₹{amount}</span></div>
+          {amount && (
+            <div className="text-sm text-gray-500">
+              {isCod ? 'Amount to pay on delivery' : 'Order Amount'}: <span className="font-medium">₹{amount}</span>
+            </div>
+          )}
           {email && (
             <div className="text-sm text-gray-500">Confirmation sent to <span className="font-medium">{email}</span></div>
           )}
-          <div className="text-sm text-gray-500">Payment ID: <span className="font-medium">{razorpayId}</span></div>
+          {isCod ? (
+            <div className="text-sm text-gray-500">Payment: <span className="font-medium">Cash on Delivery</span></div>
+          ) : razorpayId ? (
+            <div className="text-sm text-gray-500">Payment ID: <span className="font-medium">{razorpayId}</span></div>
+          ) : null}
         </div>
         <Link
           href="/"

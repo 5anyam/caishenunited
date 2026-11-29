@@ -4,7 +4,7 @@ import React, { useState, useEffect, ChangeEvent, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useCart } from "../../../lib/cart";
 import { getFreeGiftStatus, FREE_GIFT_MIN_COVER_TOTAL, FREE_GIFT_MIN_COVER_QTY, MIN_ORDER_FOR_OFFERS } from "../../../lib/freeGifts";
-import { useAuth } from "../../../lib/AuthContext"; // âœ… Auth integration
+import { useAuth } from "../../../lib/AuthContext"; // ✅ Auth integration
 import { toast } from "../../../hooks/use-toast";
 import { useFacebookPixel } from "../../../hooks/useFacebookPixel";
 import type { CartItem } from "../../../lib/facebook-pixel";
@@ -156,6 +156,32 @@ const createWooCommerceOrder = async (
   return order as WooCommerceOrder;
 };
 
+// COD is only offered when every item in the cart is a charger cover.
+const COD_CATEGORY_SLUG = "charger-covers";
+
+const fetchCodEligibility = async (productIds: number[]): Promise<boolean> => {
+  if (productIds.length === 0) return false;
+  const auth = btoa(
+    `${WOOCOMMERCE_CONFIG.CONSUMER_KEY}:${WOOCOMMERCE_CONFIG.CONSUMER_SECRET}`
+  );
+  const url = `${WOOCOMMERCE_CONFIG.BASE_URL}/wp-json/wc/v3/products?include=${productIds.join(
+    ","
+  )}&per_page=${productIds.length}&_fields=id,categories`;
+  const res = await fetch(url, { headers: { Authorization: `Basic ${auth}` } });
+  if (!res.ok) return false;
+  const data = (await res.json()) as {
+    id: number;
+    categories?: { slug?: string }[];
+  }[];
+  if (!Array.isArray(data)) return false;
+  const chargerIds = new Set(
+    data
+      .filter((p) => p.categories?.some((c) => c.slug === COD_CATEGORY_SLUG))
+      .map((p) => p.id)
+  );
+  return productIds.every((id) => chargerIds.has(id));
+};
+
 const updateWooCommerceOrderStatus = async (
   orderId: number,
   status: string,
@@ -199,7 +225,7 @@ const updateWooCommerceOrderStatus = async (
 export default function Checkout(): React.ReactElement {
   const { items, clear } = useCart();
   const router = useRouter();
-  const { user } = useAuth(); // âœ… Get logged-in user
+  const { user } = useAuth(); // ✅ Get logged-in user
   const { trackInitiateCheckout, trackAddPaymentInfo, trackPurchase } =
     useFacebookPixel();
 
@@ -234,9 +260,37 @@ export default function Checkout(): React.ReactElement {
   });
   const [loading, setLoading] = useState<boolean>(false);
   const [step, setStep] = useState<"form" | "processing">("form");
+  const [paymentMethod, setPaymentMethod] = useState<"online" | "cod">("online");
+  const [codEligible, setCodEligible] = useState<boolean>(false);
+
+  const cartProductKey = Array.from(
+    new Set(items.map((i) => parseInt(String(i.id), 10)))
+  )
+    .sort((a, b) => a - b)
+    .join(",");
+
+  useEffect(() => {
+    let cancelled = false;
+    const ids = cartProductKey ? cartProductKey.split(",").map(Number) : [];
+    fetchCodEligibility(ids)
+      .then((ok) => {
+        if (cancelled) return;
+        setCodEligible(ok);
+        if (!ok) setPaymentMethod("online");
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setCodEligible(false);
+          setPaymentMethod("online");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cartProductKey]);
   const [errors, setErrors] = useState<Partial<FormData>>({});
 
-  // âœ… Auto-fill form if user is logged in
+  // ✅ Auto-fill form if user is logged in
   useEffect(() => {
     if (user) {
       setForm((prev) => ({
@@ -426,12 +480,12 @@ export default function Checkout(): React.ReactElement {
       });
 
       setTimeout(() => {
-        // âœ… Redirect based on user status
+        // ✅ Redirect based on user status
         if (user) {
           router.push(`/dashboard/orders/${wooOrder.id}`);
         } else {
           router.push(
-            `/order-confirmation?orderId=${response.razorpay_payment_id}&wcOrderId=${wooOrder.id}`
+            `/order-confirmation?orderId=${response.razorpay_payment_id}&wcOrderId=${wooOrder.id}&amount=${finalTotal.toFixed(2)}&customer=${encodeURIComponent(form.name)}`
           );
         }
       }, 1000);
@@ -444,7 +498,7 @@ export default function Checkout(): React.ReactElement {
 
       setTimeout(() => {
         router.push(
-          `/order-confirmation?orderId=${response.razorpay_payment_id}&wcOrderId=${wooOrder.id}`
+          `/order-confirmation?orderId=${response.razorpay_payment_id}&wcOrderId=${wooOrder.id}&amount=${finalTotal.toFixed(2)}&customer=${encodeURIComponent(form.name)}`
         );
       }, 2000);
     } finally {
@@ -537,8 +591,13 @@ export default function Checkout(): React.ReactElement {
       setLoading(true);
       setStep("processing");
 
-      const scriptLoaded = await loadRazorpayScript();
-      if (!scriptLoaded || typeof window === "undefined" || !window.Razorpay) {
+      const isCod = paymentMethod === "cod" && codEligible;
+
+      const scriptLoaded = isCod ? true : await loadRazorpayScript();
+      if (
+        !isCod &&
+        (!scriptLoaded || typeof window === "undefined" || !window.Razorpay)
+      ) {
         toast({
           title: "Payment System Error",
           description:
@@ -553,11 +612,13 @@ export default function Checkout(): React.ReactElement {
       const fullAddress = `${form.address}, ${form.city}, ${form.state} - ${form.pincode}`;
 
       const orderData: Record<string, unknown> = {
-        payment_method: "razorpay",
-        payment_method_title:
-          "Razorpay (Credit Card/Debit Card/NetBanking/UPI)",
-        status: "pending",
-        customer_id: user ? user.id : 0, // âœ… Link to user account if logged in
+        payment_method: isCod ? "cod" : "razorpay",
+        payment_method_title: isCod
+          ? "Cash on Delivery"
+          : "Razorpay (Credit Card/Debit Card/NetBanking/UPI)",
+        status: isCod ? "processing" : "pending",
+        set_paid: false,
+        customer_id: user ? user.id : 0, // ✅ Link to user account if logged in
         billing: {
           first_name: form.name,
           last_name: "",
@@ -605,7 +666,8 @@ export default function Checkout(): React.ReactElement {
           { key: "original_subtotal", value: total.toString() },
           { key: "delivery_charges", value: "0" },
           { key: "final_total", value: finalTotal.toString() },
-          { key: "user_type", value: user ? "registered" : "guest" }, // âœ… Track user type
+          { key: "user_type", value: user ? "registered" : "guest" }, // ✅ Track user type
+          { key: "payment_mode", value: isCod ? "cod" : "online" },
           ...(appliedCoupon
             ? [
                 { key: "coupon_code", value: appliedCoupon },
@@ -619,6 +681,39 @@ export default function Checkout(): React.ReactElement {
       };
 
       wooOrder = await createWooCommerceOrder(orderData);
+
+      if (isCod) {
+        const placedOrder = wooOrder;
+        trackPurchase(
+          items.map((item) => ({
+            id: item.id,
+            name: item.name,
+            price: parseFloat(item.price),
+            quantity: item.quantity,
+          })),
+          finalTotal,
+          `cod-${placedOrder.id}`
+        );
+        clear();
+        toast({
+          title: "Order Placed",
+          description: `Order #${placedOrder.id} confirmed. Pay ₹${finalTotal.toFixed(2)} on delivery.`,
+        });
+        setTimeout(() => {
+          if (user) {
+            router.push(`/dashboard/orders/${placedOrder.id}`);
+          } else {
+            router.push(
+              `/order-confirmation?wcOrderId=${placedOrder.id}&cod=1&amount=${finalTotal.toFixed(
+                2
+              )}&customer=${encodeURIComponent(form.name)}`
+            );
+          }
+        }, 1000);
+        setLoading(false);
+        setStep("form");
+        return;
+      }
 
       const razorpayOptions: RazorpayOptions = {
         key: RAZORPAY_CONFIG.KEY_ID,
@@ -648,6 +743,7 @@ export default function Checkout(): React.ReactElement {
         },
       };
 
+      if (!window.Razorpay) throw new Error("Payment system not loaded");
       const rzp = new window.Razorpay(razorpayOptions);
 
       rzp.on("payment.failed", (response: RazorpayFailureResponse) => {
@@ -713,7 +809,7 @@ export default function Checkout(): React.ReactElement {
             </p>
           </div>
 
-          {/* âœ… Login Prompt for Guest Users */}
+          {/* ✅ Login Prompt for Guest Users */}
           {!user && (
             <div className="mb-8 p-4 bg-[#fdf6e9] border border-[#9e734d]/20 rounded-lg">
               <p className="text-sm text-gray-700 font-light">
@@ -729,7 +825,7 @@ export default function Checkout(): React.ReactElement {
             </div>
           )}
 
-          {/* âœ… User Welcome Message */}
+          {/* ✅ User Welcome Message */}
           {user && (
             <div className="mb-8 p-4 bg-green-50 border border-green-200 rounded-lg">
               <p className="text-sm text-green-800 font-light">
@@ -798,7 +894,7 @@ export default function Checkout(): React.ReactElement {
               </div>
             </div>
           </div>
-          {/* âœ¨ Premium Freebies Section - mobile cover orders only */}
+          {/* ✨ Premium Freebies Section - mobile cover orders only */}
           {!freeGift.eligible && freeGift.coverQty > 0 && (
             <div className="border border-dashed border-emerald-300 p-4 mb-6 rounded-lg bg-emerald-50 text-center text-xs text-emerald-700 font-medium">
               🎁 Add one more cover to get Free Gifts Worth ₹250 (on cover orders of ₹{FREE_GIFT_MIN_COVER_TOTAL}+ or any {FREE_GIFT_MIN_COVER_QTY} covers)
@@ -887,7 +983,7 @@ export default function Checkout(): React.ReactElement {
 
           {/* Coupon Section */}
           <div className="border border-gray-200 rounded-lg bg-white shadow-sm overflow-hidden mb-6">
-  {/* âœ¨ Promotional Banner */}
+  {/* ✨ Promotional Banner */}
   <div className="bg-gradient-to-r from-[#9e734d] to-[#8a6342] p-4 text-center">
     <div className="flex items-center justify-center gap-2 mb-1">
       <svg className="w-5 h-5 text-white" fill="currentColor" viewBox="0 0 20 20">
@@ -1213,6 +1309,66 @@ export default function Checkout(): React.ReactElement {
               />
             </div>
 
+            {/* Payment Method */}
+            <div className="mb-8">
+              <label className="block text-xs font-light text-gray-600 mb-3 uppercase tracking-widest">
+                Payment Method
+              </label>
+              <div className="space-y-3">
+                <label
+                  className={`flex items-start gap-3 p-4 border rounded-lg cursor-pointer transition-colors ${
+                    paymentMethod === "online"
+                      ? "border-[#9e734d] bg-[#9e734d]/5"
+                      : "border-gray-300 hover:border-gray-400"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="paymentMethod"
+                    value="online"
+                    checked={paymentMethod === "online"}
+                    onChange={() => setPaymentMethod("online")}
+                    className="mt-1 accent-[#9e734d]"
+                  />
+                  <span>
+                    <span className="block text-sm text-gray-900">Pay Online</span>
+                    <span className="block text-xs text-gray-500 font-light">
+                      UPI, Cards, NetBanking, Wallets
+                    </span>
+                  </span>
+                </label>
+
+                {codEligible ? (
+                  <label
+                    className={`flex items-start gap-3 p-4 border rounded-lg cursor-pointer transition-colors ${
+                      paymentMethod === "cod"
+                        ? "border-[#9e734d] bg-[#9e734d]/5"
+                        : "border-gray-300 hover:border-gray-400"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="paymentMethod"
+                      value="cod"
+                      checked={paymentMethod === "cod"}
+                      onChange={() => setPaymentMethod("cod")}
+                      className="mt-1 accent-[#9e734d]"
+                    />
+                    <span>
+                      <span className="block text-sm text-gray-900">Cash on Delivery</span>
+                      <span className="block text-xs text-gray-500 font-light">
+                        Pay when your charger cover arrives
+                      </span>
+                    </span>
+                  </label>
+                ) : (
+                  <p className="text-xs text-gray-500 font-light">
+                    Cash on Delivery is available only on Charger Cover orders.
+                  </p>
+                )}
+              </div>
+            </div>
+
             {/* Amount */}
             <div className="bg-gray-50 p-6 mb-8 border border-gray-200 rounded-lg">
               <div className="flex items-center justify-between">
@@ -1248,17 +1404,19 @@ export default function Checkout(): React.ReactElement {
                   Processing...
                 </div>
               ) : (
-                `Pay ₹${finalTotal.toFixed(2)} Securely`
+                paymentMethod === "cod" && codEligible
+                  ? `Place Order · Pay ₹${finalTotal.toFixed(2)} on Delivery`
+                  : `Pay ₹${finalTotal.toFixed(2)} Securely`
               )}
             </button>
           </form>
 
           {/* Trust Signals */}
           <div className="mt-8 text-center">
-            <div className="flex items-center justify-center space-x-6 text-gray-500 text-xs font-light">
-              <span>â€¢ SSL Secured</span>
-              <span>â€¢ Encrypted Payments</span>
-              <span>â€¢ Free Delivery</span>
+            <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-gray-500 text-xs font-light">
+              <span>• SSL Secured</span>
+              <span>• Encrypted Payments</span>
+              <span>• Free Delivery</span>
             </div>
           </div>
         </div>
