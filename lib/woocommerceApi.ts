@@ -345,18 +345,55 @@ export async function resolveFirstComboCategoryId(): Promise<number | null> {
 }
 
 /* Products */
+interface FetchProductsOptions {
+  categoryId?: number;
+  excludeCategoryId?: number;
+  order?: 'asc' | 'desc';
+  orderby?: 'date' | 'title' | 'price' | 'popularity' | 'rating';
+  status?: 'publish' | 'draft' | 'pending' | 'private';
+}
+
+// WooCommerce returns at most 100 products per request.
+const MAX_PER_PAGE = 100;
+
+// Without an explicit page/perPage this returns every product, across all pages.
 export async function fetchProducts(
-  page = 1,
-  perPage = 100,
+  page?: number,
+  perPage?: number,
   search?: string,
-  opts?: {
-    categoryId?: number;
-    excludeCategoryId?: number;
-    order?: 'asc' | 'desc';
-    orderby?: 'date' | 'title' | 'price' | 'popularity' | 'rating';
-    status?: 'publish' | 'draft' | 'pending' | 'private';
-  }
+  opts?: FetchProductsOptions
 ): Promise<Product[]> {
+  if (page !== undefined || perPage !== undefined) {
+    return filterExcluded(
+      (await fetchProductsPage(page ?? 1, perPage ?? MAX_PER_PAGE, search, opts)).list,
+      opts
+    );
+  }
+
+  const first = await fetchProductsPage(1, MAX_PER_PAGE, search, opts);
+  const rest = await Promise.all(
+    Array.from({ length: Math.max(0, first.totalPages - 1) }, (_, i) =>
+      fetchProductsPage(i + 2, MAX_PER_PAGE, search, opts)
+    )
+  );
+  const all = [first, ...rest].flatMap((r) => r.list);
+  const unique = Array.from(new Map(all.map((p) => [p.id, p])).values());
+  return filterExcluded(unique, opts);
+}
+
+function filterExcluded(list: Product[], opts?: FetchProductsOptions): Product[] {
+  if (!opts?.excludeCategoryId) return list;
+  return list.filter(
+    (p) => !(p.categories ?? []).some((c) => c.id === opts.excludeCategoryId)
+  );
+}
+
+async function fetchProductsPage(
+  page: number,
+  perPage: number,
+  search?: string,
+  opts?: FetchProductsOptions
+): Promise<{ list: Product[]; totalPages: number }> {
   const url = `${API_BASE}/products?${qs({
     ...authParams,
     per_page: perPage,
@@ -371,15 +408,10 @@ export async function fetchProducts(
   const res = await fetch(url);
   if (!res.ok) throw new Error(`Failed to fetch products: ${res.status} ${res.statusText}`);
   const data: unknown = await res.json();
-  if (!isArray<Product>(data)) return [];
-
-  const list = data;
-  if (opts?.excludeCategoryId) {
-    return list.filter(
-      (p) => !(p.categories ?? []).some((c) => c.id === opts.excludeCategoryId)
-    );
-  }
-  return list;
+  return {
+    list: isArray<Product>(data) ? data : [],
+    totalPages: Number(res.headers.get('x-wp-totalpages')) || 1,
+  };
 }
 
 export async function fetchSignatureProducts(page = 1, perPage = 12): Promise<Product[]> {

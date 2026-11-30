@@ -16,6 +16,12 @@ interface Product {
   categories?: { id: number; name: string; slug: string }[];
 }
 
+// Menu links that group several store categories rather than matching one.
+const GROUPS: Record<string, (slug: string) => boolean> = {
+  covers: (s) => s.endsWith('-covers') && s !== 'charger-covers',
+  accessories: (s) => ['cables', 'charger-covers', 'chargers', 'other-accessories'].includes(s),
+};
+
 export default function CategoryPage() {
   const params = useParams();
   const slug = params.slug as string;
@@ -33,7 +39,9 @@ export default function CategoryPage() {
 
   // Filter products by category slug
   const filteredProducts = data?.filter((product) =>
-    product.categories?.some((cat) => cat.slug === slug)
+    product.categories?.some((cat) =>
+      Object.hasOwn(GROUPS, slug) ? GROUPS[slug](cat.slug) : cat.slug === slug
+    )
   ) || [];
 
   // Search filter

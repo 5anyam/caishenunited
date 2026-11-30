@@ -14,6 +14,7 @@ interface Review {
   reviewer_email?: string;
   review: string;
   rating: number;
+  verified?: boolean;
   images?: string[];
 }
 
@@ -33,6 +34,7 @@ interface ApiReview {
   reviewer_email?: string;
   review?: string;
   rating?: number;
+  verified?: boolean;
   meta_data?: ApiMetaItem[];
 }
 
@@ -115,6 +117,7 @@ const ProductReviews: React.FC<ProductReviewsProps> = ({ productId, productName 
           review: stripHtml(rev.review ? String(rev.review) : ''),
           rating: typeof rev.rating === 'number' ? rev.rating : 0,
           date_created: rev.date_created ? String(rev.date_created) : undefined,
+          verified: rev.verified === true,
           images,
         };
       });
@@ -242,7 +245,7 @@ const ProductReviews: React.FC<ProductReviewsProps> = ({ productId, productName 
             <span className="text-sm font-light text-gray-600">out of 5</span>
           </div>
           <p className="text-xs text-gray-500 font-light">
-            Based on <span className="text-[#D4AF37] font-medium">{reviews.length}</span> verified review{reviews.length !== 1 ? 's' : ''}
+            Based on <span className="text-[#D4AF37] font-medium">{reviews.length}</span> review{reviews.length !== 1 ? 's' : ''}
           </p>
         </div>
       </div>
@@ -427,7 +430,9 @@ const ProductReviews: React.FC<ProductReviewsProps> = ({ productId, productName 
                         <p className="font-medium text-gray-900 text-sm">
                           {r.reviewer || 'Anonymous'}
                         </p>
-                        <CheckBadgeIcon className="h-4 w-4 text-[#D4AF37]" title="Verified Purchase" />
+                        {r.verified && (
+                          <CheckBadgeIcon className="h-4 w-4 text-[#D4AF37]" title="Verified Purchase" />
+                        )}
                       </div>
                       <StarRating rating={r.rating || 0} />
                       {r.date_created && (

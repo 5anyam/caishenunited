@@ -156,31 +156,12 @@ const createWooCommerceOrder = async (
   return order as WooCommerceOrder;
 };
 
-// COD is only offered when every item in the cart is a charger cover.
-const COD_CATEGORY_SLUG = "charger-covers";
+// Extra charge added to every COD order, in rupees.
+const COD_FEE = 100;
 
-const fetchCodEligibility = async (productIds: number[]): Promise<boolean> => {
-  if (productIds.length === 0) return false;
-  const auth = btoa(
-    `${WOOCOMMERCE_CONFIG.CONSUMER_KEY}:${WOOCOMMERCE_CONFIG.CONSUMER_SECRET}`
-  );
-  const url = `${WOOCOMMERCE_CONFIG.BASE_URL}/wp-json/wc/v3/products?include=${productIds.join(
-    ","
-  )}&per_page=${productIds.length}&_fields=id,categories`;
-  const res = await fetch(url, { headers: { Authorization: `Basic ${auth}` } });
-  if (!res.ok) return false;
-  const data = (await res.json()) as {
-    id: number;
-    categories?: { slug?: string }[];
-  }[];
-  if (!Array.isArray(data)) return false;
-  const chargerIds = new Set(
-    data
-      .filter((p) => p.categories?.some((c) => c.slug === COD_CATEGORY_SLUG))
-      .map((p) => p.id)
-  );
-  return productIds.every((id) => chargerIds.has(id));
-};
+// Store prices include GST. WooCommerce expects line totals without it and adds
+// it back. Keep in sync with WooCommerce > Settings > Tax (18%, all India).
+const GST_RATE = 0.18;
 
 const updateWooCommerceOrderStatus = async (
   orderId: number,
@@ -261,33 +242,10 @@ export default function Checkout(): React.ReactElement {
   const [loading, setLoading] = useState<boolean>(false);
   const [step, setStep] = useState<"form" | "processing">("form");
   const [paymentMethod, setPaymentMethod] = useState<"online" | "cod">("online");
-  const [codEligible, setCodEligible] = useState<boolean>(false);
 
-  const cartProductKey = Array.from(
-    new Set(items.map((i) => parseInt(String(i.id), 10)))
-  )
-    .sort((a, b) => a - b)
-    .join(",");
+  const codFee = paymentMethod === "cod" ? COD_FEE : 0;
+  const payableTotal = finalTotal + codFee;
 
-  useEffect(() => {
-    let cancelled = false;
-    const ids = cartProductKey ? cartProductKey.split(",").map(Number) : [];
-    fetchCodEligibility(ids)
-      .then((ok) => {
-        if (cancelled) return;
-        setCodEligible(ok);
-        if (!ok) setPaymentMethod("online");
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setCodEligible(false);
-          setPaymentMethod("online");
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [cartProductKey]);
   const [errors, setErrors] = useState<Partial<FormData>>({});
 
   // ✅ Auto-fill form if user is logged in
@@ -444,18 +402,23 @@ export default function Checkout(): React.ReactElement {
     }
   }
 
-  const getFeeLines = () => {
-    if (appliedCoupon && couponDiscount > 0) {
-      return [
-        {
-          name: `Discount (${appliedCoupon})`,
-          total: (-couponDiscount).toString(),
-          tax_status: "none",
-        },
-      ];
-    }
-    return [];
-  };
+  // Coupon is spread over the items. A negative fee line would make WooCommerce
+  // take GST off the discount as well, so the order total would come out too low.
+  const getLineItems = () =>
+    items.map((item) => {
+      const line = {
+        product_id: parseInt(String(item.id), 10),
+        quantity: item.quantity,
+      };
+      if (!appliedCoupon || couponDiscount <= 0 || total <= 0) return line;
+      const gross = parseFloat(item.price) * item.quantity;
+      const net = gross / (1 + GST_RATE);
+      return {
+        ...line,
+        subtotal: net.toFixed(4),
+        total: (net * (1 - couponDiscount / total)).toFixed(4),
+      };
+    });
 
   const handlePaymentSuccess = async (
     wooOrder: WooCommerceOrder,
@@ -591,7 +554,7 @@ export default function Checkout(): React.ReactElement {
       setLoading(true);
       setStep("processing");
 
-      const isCod = paymentMethod === "cod" && codEligible;
+      const isCod = paymentMethod === "cod";
 
       const scriptLoaded = isCod ? true : await loadRazorpayScript();
       if (
@@ -641,12 +604,11 @@ export default function Checkout(): React.ReactElement {
           postcode: form.pincode,
           country: "IN",
         },
-        line_items: items.map((item) => ({
-          product_id: parseInt(String(item.id), 10),
-          quantity: item.quantity,
-        })),
+        line_items: getLineItems(),
         shipping_lines: [],
-        fee_lines: getFeeLines(),
+        fee_lines: isCod
+          ? [{ name: "COD Charges", total: COD_FEE.toString(), tax_status: "none" }]
+          : [],
         coupon_lines: [],
         customer_note:
           form.notes +
@@ -665,7 +627,7 @@ export default function Checkout(): React.ReactElement {
           { key: "full_address", value: fullAddress },
           { key: "original_subtotal", value: total.toString() },
           { key: "delivery_charges", value: "0" },
-          { key: "final_total", value: finalTotal.toString() },
+          { key: "final_total", value: payableTotal.toString() },
           { key: "user_type", value: user ? "registered" : "guest" }, // ✅ Track user type
           { key: "payment_mode", value: isCod ? "cod" : "online" },
           ...(appliedCoupon
@@ -691,20 +653,20 @@ export default function Checkout(): React.ReactElement {
             price: parseFloat(item.price),
             quantity: item.quantity,
           })),
-          finalTotal,
+          payableTotal,
           `cod-${placedOrder.id}`
         );
         clear();
         toast({
           title: "Order Placed",
-          description: `Order #${placedOrder.id} confirmed. Pay ₹${finalTotal.toFixed(2)} on delivery.`,
+          description: `Order #${placedOrder.id} confirmed. Pay ₹${payableTotal.toFixed(2)} on delivery.`,
         });
         setTimeout(() => {
           if (user) {
             router.push(`/dashboard/orders/${placedOrder.id}`);
           } else {
             router.push(
-              `/order-confirmation?wcOrderId=${placedOrder.id}&cod=1&amount=${finalTotal.toFixed(
+              `/order-confirmation?wcOrderId=${placedOrder.id}&cod=1&amount=${payableTotal.toFixed(
                 2
               )}&customer=${encodeURIComponent(form.name)}`
             );
@@ -882,6 +844,12 @@ export default function Checkout(): React.ReactElement {
                 <span>Delivery</span>
                 <span className="text-green-600 font-medium">Free</span>
               </div>
+              {codFee > 0 && (
+                <div className="flex justify-between text-sm text-gray-600 font-light">
+                  <span>COD Charges</span>
+                  <span>₹{codFee}</span>
+                </div>
+              )}
 
 
               <div className="flex justify-between items-center py-3 border-t border-gray-200">
@@ -889,7 +857,7 @@ export default function Checkout(): React.ReactElement {
                   Total
                 </span>
                 <span className="text-lg font-light text-gray-900">
-                  ₹{finalTotal.toFixed(2)}
+                  ₹{payableTotal.toFixed(2)}
                 </span>
               </div>
             </div>
@@ -1338,7 +1306,6 @@ export default function Checkout(): React.ReactElement {
                   </span>
                 </label>
 
-                {codEligible ? (
                   <label
                     className={`flex items-start gap-3 p-4 border rounded-lg cursor-pointer transition-colors ${
                       paymentMethod === "cod"
@@ -1357,15 +1324,10 @@ export default function Checkout(): React.ReactElement {
                     <span>
                       <span className="block text-sm text-gray-900">Cash on Delivery</span>
                       <span className="block text-xs text-gray-500 font-light">
-                        Pay when your charger cover arrives
+                        Pay when your order arrives. ₹{COD_FEE} extra COD charge.
                       </span>
                     </span>
                   </label>
-                ) : (
-                  <p className="text-xs text-gray-500 font-light">
-                    Cash on Delivery is available only on Charger Cover orders.
-                  </p>
-                )}
               </div>
             </div>
 
@@ -1377,7 +1339,7 @@ export default function Checkout(): React.ReactElement {
                 </span>
                 <div className="text-right">
                   <span className="text-xl font-light text-gray-900">
-                    ₹{finalTotal.toFixed(2)}
+                    ₹{payableTotal.toFixed(2)}
                   </span>
                   {appliedCoupon && (
                     <p className="text-xs text-[#9e734d] mt-1 font-light">
@@ -1404,8 +1366,8 @@ export default function Checkout(): React.ReactElement {
                   Processing...
                 </div>
               ) : (
-                paymentMethod === "cod" && codEligible
-                  ? `Place Order · Pay ₹${finalTotal.toFixed(2)} on Delivery`
+                paymentMethod === "cod"
+                  ? `Place Order · Pay ₹${payableTotal.toFixed(2)} on Delivery`
                   : `Pay ₹${finalTotal.toFixed(2)} Securely`
               )}
             </button>
