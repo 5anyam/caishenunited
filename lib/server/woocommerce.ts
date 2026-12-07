@@ -76,6 +76,52 @@ export async function getAllProducts(): Promise<Product[]> {
   return Array.from(new Map(all.map((p) => [p.id, p])).values());
 }
 
+// One product by slug (or numeric id), ~15 KB instead of the whole catalog.
+export async function getProductBySlug(slug: string): Promise<Product | undefined> {
+  const bySlug = await wcGet<Product[]>('/products', { slug, status: 'publish' }, 60);
+  if (bySlug[0]) return bySlug[0];
+  if (/^[0-9]+$/.test(slug)) {
+    return wcGet<Product>(`/products/${slug}`, undefined, 60)
+      .then((p) => ((p as Product & { status?: string }).status === 'publish' ? p : undefined))
+      .catch(() => undefined);
+  }
+  return undefined;
+}
+
+const stripHtml = (html?: string) =>
+  (html ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+
+// Just what listing pages and product cards use. The full WooCommerce product is
+// ~12 KB (descriptions, 6 images each with every size); this is well under 1 KB.
+export function toListing(p: Product): Product {
+  const x = p as Product & {
+    sale_price?: string;
+    on_sale?: boolean;
+    stock_status?: string;
+    images?: Array<{ src: string; alt?: string; srcset?: string }>;
+  };
+  return {
+    id: x.id,
+    name: x.name,
+    slug: x.slug,
+    price: x.price,
+    regular_price: x.regular_price,
+    sale_price: x.sale_price,
+    on_sale: x.on_sale,
+    type: x.type,
+    stock_status: x.stock_status,
+    average_rating: x.average_rating,
+    rating_count: x.rating_count,
+    categories: (x.categories ?? []).map((c) => ({ id: c.id, name: c.name, slug: c.slug })),
+    images: (x.images ?? []).slice(0, 1).map((i) => ({ src: i.src, alt: i.alt, srcset: i.srcset })),
+    short_description: stripHtml(x.short_description).slice(0, 200),
+  } as Product;
+}
+
+export async function getCatalog(): Promise<Product[]> {
+  return (await getAllProducts()).map(toListing);
+}
+
 export async function getProductsByIds(ids: number[]): Promise<Product[]> {
   if (ids.length === 0) return [];
   return wcGet<Product[]>('/products', {

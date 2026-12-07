@@ -6,6 +6,7 @@ export interface WCImage {
   id?: number;
   src: string;
   alt?: string;
+  srcset?: string;
 }
 
 export interface WCCategoryRef {

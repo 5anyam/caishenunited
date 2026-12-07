@@ -41,6 +41,7 @@ import confetti from 'canvas-confetti'
 export interface ImageData {
   src: string
   alt?: string
+  srcset?: string
 }
 
 // Use WooCommerce Product type directly
@@ -106,7 +107,8 @@ export default function ProductClient({
     queryFn: async () => await fetchProducts() as Product[],
     initialData: allProductsInitial,
     staleTime: 60_000,
-    enabled: Boolean(slug),
+    // The server already sends this product; only fall back to the catalog without it.
+    enabled: Boolean(slug) && !initialProduct,
   })
 
   const product: Product | undefined =
@@ -260,10 +262,11 @@ export default function ProductClient({
 
   // Images (variation image > product images)
   const galleryImages: ImageData[] = selectedVariation?.image
-    ? [{ src: selectedVariation.image.src, alt: selectedVariation.image.alt }]
+    ? [{ src: selectedVariation.image.src, alt: selectedVariation.image.alt, srcset: selectedVariation.image.srcset }]
     : (product.images || []).map((img: WCImage) => ({
         src: img.src,
         alt: img.alt,
+        srcset: img.srcset,
       }))
 
   const isCover = isMobileCoverProduct(product.categories)

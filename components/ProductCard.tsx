@@ -10,7 +10,7 @@ interface Product {
   name: string;
   price: string | number;
   regular_price: string;
-  images?: { src: string }[];
+  images?: { src: string; srcset?: string }[];
   category?: string;
   average_rating?: string;
   rating_count?: number;
@@ -32,6 +32,10 @@ export default function ProductCard({ product }: { product: Product }) {
         <div className="relative aspect-square overflow-hidden bg-gray-50">
           <img
             src={product.images?.[0]?.src || "/placeholder.png"}
+            srcSet={product.images?.[0]?.srcset}
+            sizes="(max-width: 640px) 50vw, (max-width: 1280px) 33vw, 300px"
+            loading="lazy"
+            decoding="async"
             alt={product.name}
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
           />

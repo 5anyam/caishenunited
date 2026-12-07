@@ -6,7 +6,7 @@ import { ChevronLeft, ChevronRight, ZoomIn } from "lucide-react";
 
 // --- Types and Interfaces ---
 
-type Image = { src: string; alt?: string };
+type Image = { src: string; alt?: string; srcset?: string };
 
 // --- MAIN COMPONENT ---
 
@@ -59,7 +59,14 @@ export default function ImageGallery({ images }: { images: Image[] }) {
   useEffect(() => {
     const img = new window.Image();
     img.onload = () => setIsLoading(false);
-    img.src = displayImages[active]?.src;
+    // Same srcset/sizes as the visible <img>, so the browser reuses that download
+    // instead of also fetching the full-size file.
+    const current = displayImages[active];
+    if (current?.srcset) {
+      img.sizes = window.innerWidth <= 640 ? "375px" : "490px";
+      img.srcset = current.srcset;
+    }
+    img.src = current?.src;
     setIsLoading(true);
   }, [active, displayImages]);
 
@@ -214,6 +221,10 @@ export default function ImageGallery({ images }: { images: Image[] }) {
               >
                 <img
                   src={img.src}
+                  srcSet={img.srcset}
+                  sizes="(max-width: 640px) 375px, 490px"
+                  loading={i === 0 ? "eager" : "lazy"}
+                  decoding="async"
                   alt={img.alt || `Product image ${i + 1}`}
                   className={`w-[375px] h-[375px] sm:w-[490px] sm:h-[490px] object-cover transition-all duration-500 select-none mx-auto rounded-xl ${
                     isZoomed && i === active
@@ -303,6 +314,8 @@ export default function ImageGallery({ images }: { images: Image[] }) {
                 <div className="w-[64px] h-[64px] rounded-xl overflow-hidden bg-gradient-to-br from-gray-50 to-gray-100 border border-gray-200/50">
                   <img
                     src={img.src}
+                    srcSet={img.srcset}
+                    sizes="64px"
                     alt={img.alt || `Thumbnail ${i + 1}`}
                     className="object-cover w-full h-full transition-transform duration-300 group-hover/thumb:scale-110 drop-shadow-md"
                     loading="lazy"

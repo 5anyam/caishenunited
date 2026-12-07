@@ -2,7 +2,7 @@
 import type { Metadata, ResolvingMetadata } from 'next'
 import ProductClient from './product-client'
 import type { Product as WCProduct } from '../../../../lib/woocommerceApi'
-import { getAllProducts as fetchProducts } from '../../../../lib/server/woocommerce'
+import { getProductBySlug as fetchProductBySlug } from '../../../../lib/server/woocommerce'
 
 
 type Props = { 
@@ -44,15 +44,9 @@ function normalizeProduct(p: ProductWire): ProductNormalized {
 }
 
 
-async function getAllProducts() {
-  const products = await fetchProducts() as ProductWire[]
-  return products.map(normalizeProduct)
-}
-
-
 async function getProductBySlug(slug: string) {
-  const products = await getAllProducts()
-  return products.find(p => p.slug === slug || String(p.id) === slug)
+  const product = await fetchProductBySlug(slug)
+  return product ? normalizeProduct(product as unknown as ProductWire) : undefined
 }
 
 
@@ -192,17 +186,12 @@ export async function generateMetadata(
 
 export default async function Page({ params }: Props) {
   const { slug } = await params
+  // Only this product is sent to the browser (not the whole catalog).
   const product = await getProductBySlug(slug)
-  const products = await getAllProducts()
-
-  // ✅ Cast to WCProduct to fix TypeScript error
-  const productForClient = product as unknown as WCProduct | undefined
-  const productsForClient = products as unknown as WCProduct[]
 
   return (
     <ProductClient
-      initialProduct={productForClient}
-      allProductsInitial={productsForClient}
+      initialProduct={product as unknown as WCProduct | undefined}
       slug={slug}
     />
   )
