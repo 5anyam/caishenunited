@@ -19,11 +19,21 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/* The site is designed light-only. Previously a dark-mode OS setting turned the
+   default text colour near-white, so typed text in white inputs was invisible. */
+:root {
+  color-scheme: light;
+}
+
+input,
+textarea,
+select {
+  color: #171717;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #9ca3af;
 }
 
 body {
