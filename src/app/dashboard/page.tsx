@@ -53,47 +53,20 @@ const Dashboard = () => {
         setLoading(true);
         setError("");
 
-        // ✅ Debug: Check user ID
-        console.log('🔍 Fetching orders for user:', {
-          id: user.id,
-          email: user.email,
-          username: user.username
-        });
+        // Orders come from our server, which checks the httpOnly session cookie.
+        const response = await fetch("/api/account/orders", { cache: "no-store" });
 
-        // ✅ Check if user ID exists
-        if (!user.id || user.id === 0) {
-          throw new Error('Invalid user ID. Please login again.');
+        if (response.status === 401) {
+          // Logged in before the secure session existed: ask to log in again.
+          logout();
+          router.push("/login");
+          return;
         }
-
-        const apiUrl = `https://cms.caishenunited.com/wp-json/wc/v3/orders`;
-        const auth = btoa(
-          `ck_9a1fbb9afa025bbe8591eb4322c3e1c68e1b1002:cs_42d947c7a1acb0c0ca89ca17b35629a530097e44`
-        );
-
-        console.log('📡 API URL:', `${apiUrl}?customer=${user.id}`);
-
-        const response = await fetch(
-          `${apiUrl}?customer=${user.id}&per_page=50&order=desc`,
-          {
-            headers: {
-              'Authorization': `Basic ${auth}`,
-              'Content-Type': 'application/json',
-            },
-          }
-        );
-
-        console.log('📥 Response status:', response.status);
-
         if (!response.ok) {
-          const errorText = await response.text();
-          console.error('❌ API Error Response:', errorText);
-          throw new Error(`API Error: ${response.status} - ${errorText}`);
+          throw new Error("Failed to load orders. Please try again.");
         }
 
-        const data = await response.json();
-        console.log('✅ Orders fetched:', data.length, 'orders');
-        console.log('Orders data:', data);
-
+        const data = (await response.json()) as Order[];
         setOrders(data);
       } catch (err) {
         console.error('💥 Fetch error:', err);
@@ -110,7 +83,7 @@ const Dashboard = () => {
     if (user) {
       fetchOrders();
     }
-  }, [user]);
+  }, [user, logout, router]);
 
   const getStatusColor = (status: string) => {
     switch (status.toLowerCase()) {

@@ -2,7 +2,7 @@
 // Reads and creates product reviews on the Caishen WooCommerce store, server-side,
 // so the browser never talks to WooCommerce with API keys directly.
 import { NextRequest, NextResponse } from 'next/server';
-import { createProductReview, fetchProductReviews } from '../../../../lib/woocommerceApi';
+import { createProductReview, getProductReviews } from '../../../../lib/server/woocommerce';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,7 +11,7 @@ export async function GET(request: NextRequest) {
   if (!Number.isInteger(productId) || productId <= 0) {
     return NextResponse.json({ error: 'Invalid product id' }, { status: 400 });
   }
-  const reviews = await fetchProductReviews(productId, 1, 100, 'approved');
+  const reviews = await getProductReviews(productId).catch(() => []);
   return NextResponse.json(
     reviews.map((r) => ({
       id: r.id,

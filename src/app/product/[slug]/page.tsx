@@ -1,7 +1,8 @@
 // app/products/[slug]/page.tsx (Server Component)
 import type { Metadata, ResolvingMetadata } from 'next'
 import ProductClient from './product-client'
-import { fetchProducts, type Product as WCProduct } from '../../../../lib/woocommerceApi'
+import type { Product as WCProduct } from '../../../../lib/woocommerceApi'
+import { getAllProducts as fetchProducts } from '../../../../lib/server/woocommerce'
 
 
 type Props = { 

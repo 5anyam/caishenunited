@@ -1,5 +1,5 @@
 
-import { fetchProducts } from "../../../lib/woocommerceApi";
+import { getAllProducts as fetchProducts } from "../../../lib/server/woocommerce";
 import ShopPageClient from "./shopPageClient";
 
 export const dynamic = "force-dynamic";

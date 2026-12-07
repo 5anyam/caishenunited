@@ -2,8 +2,6 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import Cookies from 'js-cookie';
-// 👇 1. Yahan se 'registerCustomer' wapis import karo, lekin login hata do kyunki login hum plugin se kar rahe hain
-import { registerCustomer } from './woocommerceApi'; 
 
 interface User {
   id: number;
@@ -48,66 +46,42 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setLoading(false);
   }, []);
 
-  const login = async (username: string, password: string) => {
-    try {
-      // Direct fetch to our new Custom Plugin
-      const response = await fetch('https://cms.caishenunited.com/wp-json/custom-api/v1/login', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          username: username,
-          password: password,
-        }),
-      });
-
-      const result = await response.json();
-
-      if (!response.ok || !result.success) {
-        throw new Error(result.message || 'Login failed. Please check credentials.');
-      }
-
-      const userData: User = {
-        id: result.data.id,
-        email: result.data.email,
-        username: result.data.username,
-        first_name: result.data.first_name,
-        last_name: result.data.last_name,
-      };
-
-      setUser(userData);
-      Cookies.set('caishen_user', JSON.stringify(userData), { expires: 7 });
-      Cookies.set('caishen_token', result.data.token, { expires: 7 });
-
-    } catch (error) {
-      console.error('Login error:', error);
-      throw error;
-    }
+  // Login/register go through this site's server, which sets an httpOnly
+  // session cookie. The caishen_user cookie is only used to show the UI.
+  const saveUser = (u: User) => {
+    setUser(u);
+    Cookies.set('caishen_user', JSON.stringify(u), { expires: 7, sameSite: 'lax' });
   };
 
-  // 👇 2. Register function updated (Ab 'data' use ho raha hai, error hat jayega)
-  const register = async (data: RegisterData) => {
-    try {
-      console.log('Registering user:', data.username);
-      
-      // Purana register logic use karenge
-      const newUser = await registerCustomer(data); 
-      console.log('📝 Registration response:', newUser);
-      
-      // Register hone ke baad naye plugin se auto-login
-      await login(data.username, data.password);
-      
-    } catch (error) {
-      console.error('Registration error:', error);
-      throw error;
+  const login = async (username: string, password: string) => {
+    const response = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password }),
+    });
+    const result = (await response.json().catch(() => ({}))) as { user?: User; error?: string };
+    if (!response.ok || !result.user) {
+      throw new Error(result.error || 'Login failed. Please check credentials.');
     }
+    saveUser(result.user);
+  };
+
+  const register = async (data: RegisterData) => {
+    const response = await fetch('/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    const result = (await response.json().catch(() => ({}))) as { user?: User; error?: string };
+    if (!response.ok) throw new Error(result.error || 'Registration failed');
+    if (result.user) saveUser(result.user);
   };
 
   const logout = () => {
     setUser(null);
     Cookies.remove('caishen_user');
     Cookies.remove('caishen_token');
+    void fetch('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
   };
 
   return (

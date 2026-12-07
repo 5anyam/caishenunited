@@ -4,6 +4,7 @@ import React, { useState, useEffect, ChangeEvent, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useCart } from "../../../lib/cart";
 import { getFreeGiftStatus, FREE_GIFT_MIN_COVER_TOTAL, FREE_GIFT_MIN_COVER_QTY, MIN_ORDER_FOR_OFFERS } from "../../../lib/freeGifts";
+import { COD_FEE, validateCoupon as validateCouponRule } from "../../../lib/pricing";
 import { useAuth } from "../../../lib/AuthContext"; // ✅ Auth integration
 import { toast } from "../../../hooks/use-toast";
 import { useFacebookPixel } from "../../../hooks/useFacebookPixel";
@@ -11,16 +12,9 @@ import type { CartItem } from "../../../lib/facebook-pixel";
 import Link from "next/link";
 import Image from "next/image";
 
-// Caishen WooCommerce
-const WOOCOMMERCE_CONFIG = {
-  BASE_URL: "https://cms.caishenunited.com",
-  CONSUMER_KEY: "ck_9a1fbb9afa025bbe8591eb4322c3e1c68e1b1002",
-  CONSUMER_SECRET: "cs_42d947c7a1acb0c0ca89ca17b35629a530097e44",
-};
-
 // Caishen Razorpay
+// Razorpay Key ID and order come from /api/checkout; the key secret stays on the server.
 const RAZORPAY_CONFIG = {
-  KEY_ID: "rzp_live_RkoPyn44Fu0nOg",
   COMPANY_NAME: "Caishen United",
   THEME_COLOR: "#9e734d",
 };
@@ -37,12 +31,13 @@ interface FormData {
   notes: string;
 }
 
-interface WooCommerceOrder {
-  id: number;
-  order_key: string;
-  status: string;
-  total: string;
-  payment_url?: string;
+// What /api/checkout returns
+interface PlacedOrder {
+  orderId: number;
+  orderKey: string;
+  total: number;
+  paymentMethod: "online" | "cod";
+  razorpay?: { keyId: string; orderId: string; amount: number; currency: string };
 }
 
 interface RazorpayHandlerResponse {
@@ -61,6 +56,7 @@ interface RazorpayFailureResponse {
 
 interface RazorpayOptions {
   key: string;
+  order_id: string;
   amount: number;
   currency: string;
   name: string;
@@ -110,98 +106,23 @@ const loadRazorpayScript = (): Promise<boolean> => {
   });
 };
 
-const createWooCommerceOrder = async (
-  orderData: Record<string, unknown>
-): Promise<WooCommerceOrder> => {
-  const apiUrl = `${WOOCOMMERCE_CONFIG.BASE_URL}/wp-json/wc/v3/orders`;
-  const auth = btoa(
-    `${WOOCOMMERCE_CONFIG.CONSUMER_KEY}:${WOOCOMMERCE_CONFIG.CONSUMER_SECRET}`
-  );
-
-  const response = await fetch(apiUrl, {
+const postJson = async <T,>(url: string, body: unknown): Promise<T> => {
+  const res = await fetch(url, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Basic ${auth}`,
-    },
-    body: JSON.stringify(orderData),
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
   });
-
-  if (!response.ok) {
-    let errorData: unknown;
-    try {
-      errorData = await response.json();
-    } catch {
-      errorData = await response.text();
-    }
-
-    let errorMessage = `Order creation failed: ${response.status}`;
-    if (response.status === 404) {
-      errorMessage = "WooCommerce API not found. Please contact support.";
-    } else if (response.status === 401) {
-      errorMessage = "Authentication failed. Please contact support.";
-    } else if (
-      typeof errorData === "object" &&
-      errorData &&
-      "message" in errorData
-    ) {
-      const typedError = errorData as { message: string };
-      errorMessage += ` - ${typedError.message}`;
-    }
-
-    throw new Error(errorMessage);
-  }
-
-  const order = await response.json();
-  return order as WooCommerceOrder;
+  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) throw new Error(data.error || "Something went wrong, please try again");
+  return data;
 };
 
-// Extra charge added to every COD order, in rupees.
-const COD_FEE = 100;
-
-// Store prices include GST. WooCommerce expects line totals without it and adds
-// it back. Keep in sync with WooCommerce > Settings > Tax (18%, all India).
-const GST_RATE = 0.18;
-
-const updateWooCommerceOrderStatus = async (
-  orderId: number,
-  status: string,
-  paymentData?: RazorpayHandlerResponse
-): Promise<WooCommerceOrder> => {
-  const updateData: Record<string, unknown> = { status };
-
-  if (paymentData) {
-    updateData.meta_data = [
-      { key: "razorpay_payment_id", value: paymentData.razorpay_payment_id },
-      { key: "razorpay_order_id", value: paymentData.razorpay_order_id },
-      { key: "razorpay_signature", value: paymentData.razorpay_signature },
-      { key: "payment_method", value: "razorpay" },
-      { key: "payment_captured_at", value: new Date().toISOString() },
-    ];
-  }
-
-  const apiUrl = `${WOOCOMMERCE_CONFIG.BASE_URL}/wp-json/wc/v3/orders/${orderId}`;
-  const auth = btoa(
-    `${WOOCOMMERCE_CONFIG.CONSUMER_KEY}:${WOOCOMMERCE_CONFIG.CONSUMER_SECRET}`
-  );
-
-  const response = await fetch(apiUrl, {
-    method: "PUT",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Basic ${auth}`,
-    },
-    body: JSON.stringify(updateData),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Failed to update order: ${errorText}`);
-  }
-
-  const result = await response.json();
-  return result as WooCommerceOrder;
-};
+const cancelOnlineOrder = (order: PlacedOrder, reason: "failed" | "cancelled") =>
+  postJson("/api/checkout/cancel", {
+    orderId: order.orderId,
+    orderKey: order.orderKey,
+    reason,
+  }).catch(() => undefined);
 
 export default function Checkout(): React.ReactElement {
   const { items, clear } = useCart();
@@ -273,26 +194,7 @@ export default function Checkout(): React.ReactElement {
     }
   }, [items, finalTotal, trackInitiateCheckout]);
 
-  const validateCoupon = (
-    code: string
-  ): { valid: boolean; discount: number; message: string } => {
-    const upperCode = code.toUpperCase().trim();
-    if (total < MIN_ORDER_FOR_OFFERS) {
-      return {
-        valid: false,
-        discount: 0,
-        message: `Coupons are valid on orders of ₹${MIN_ORDER_FOR_OFFERS} or more`,
-      };
-    }
-    if (upperCode === "CAISHEN10") {
-      return {
-        valid: true,
-        discount: Math.round(total * 0.1),
-        message: "10% discount applied",
-      };
-    }
-    return { valid: false, discount: 0, message: "Invalid coupon code" };
-  };
+  const validateCoupon = (code: string) => validateCouponRule(code, total);
   
 
   const handleApplyCoupon = (): void => {
@@ -402,68 +304,54 @@ export default function Checkout(): React.ReactElement {
     }
   }
 
-  // Coupon is spread over the items. A negative fee line would make WooCommerce
-  // take GST off the discount as well, so the order total would come out too low.
-  const getLineItems = () =>
-    items.map((item) => {
-      const line = {
-        product_id: parseInt(String(item.id), 10),
-        quantity: item.quantity,
-      };
-      if (!appliedCoupon || couponDiscount <= 0 || total <= 0) return line;
-      const gross = parseFloat(item.price) * item.quantity;
-      const net = gross / (1 + GST_RATE);
-      return {
-        ...line,
-        subtotal: net.toFixed(4),
-        total: (net * (1 - couponDiscount / total)).toFixed(4),
-      };
+  const goToConfirmation = (order: PlacedOrder, paymentId?: string) => {
+    const params = new URLSearchParams({
+      wcOrderId: String(order.orderId),
+      amount: order.total.toFixed(2),
+      customer: form.name,
+      ...(order.paymentMethod === "cod" ? { cod: "1" } : {}),
+      ...(paymentId ? { orderId: paymentId } : {}),
     });
+    router.push(`/order-confirmation?${params.toString()}`);
+  };
 
-  const handlePaymentSuccess = async (
-    wooOrder: WooCommerceOrder,
-    response: RazorpayHandlerResponse
-  ): Promise<void> => {
-    try {
-      await updateWooCommerceOrderStatus(wooOrder.id, "processing", response);
-
-      const orderItems: CartItem[] = items.map((item) => ({
+  const trackOrder = (order: PlacedOrder, ref: string) =>
+    trackPurchase(
+      items.map((item) => ({
         id: item.id,
         name: item.name,
         price: parseFloat(item.price),
         quantity: item.quantity,
-      }));
-      trackPurchase(orderItems, finalTotal, response.razorpay_payment_id);
+      })),
+      order.total,
+      ref
+    );
 
+  const handlePaymentSuccess = async (
+    order: PlacedOrder,
+    response: RazorpayHandlerResponse
+  ): Promise<void> => {
+    try {
+      await postJson("/api/checkout/verify", {
+        orderId: order.orderId,
+        orderKey: order.orderKey,
+        ...response,
+      });
+      trackOrder(order, response.razorpay_payment_id);
       clear();
-
       toast({
         title: "Payment Successful",
-        description: `Order #${wooOrder.id} confirmed. Redirecting...`,
+        description: `Order #${order.orderId} confirmed. Redirecting...`,
       });
-
-      setTimeout(() => {
-        // ✅ Redirect based on user status
-        if (user) {
-          router.push(`/dashboard/orders/${wooOrder.id}`);
-        } else {
-          router.push(
-            `/order-confirmation?orderId=${response.razorpay_payment_id}&wcOrderId=${wooOrder.id}&amount=${finalTotal.toFixed(2)}&customer=${encodeURIComponent(form.name)}`
-          );
-        }
-      }, 1000);
+      setTimeout(() => goToConfirmation(order, response.razorpay_payment_id), 1000);
     } catch (error) {
-      console.error("Error updating order:", error);
+      console.error("Payment verification failed:", error);
+      clear();
       toast({
-        title: "Payment Completed",
-        description: "Your payment was successful. We'll contact you soon.",
+        title: "Payment Received",
+        description: `We're confirming your payment for order #${order.orderId}. We'll contact you soon.`,
       });
-
-      setTimeout(() => {
-        router.push(
-          `/order-confirmation?orderId=${response.razorpay_payment_id}&wcOrderId=${wooOrder.id}&amount=${finalTotal.toFixed(2)}&customer=${encodeURIComponent(form.name)}`
-        );
-      }, 2000);
+      setTimeout(() => goToConfirmation(order, response.razorpay_payment_id), 2000);
     } finally {
       setLoading(false);
       setStep("form");
@@ -471,16 +359,10 @@ export default function Checkout(): React.ReactElement {
   };
 
   const handlePaymentFailure = async (
-    wooOrder: WooCommerceOrder | null,
+    order: PlacedOrder,
     response: RazorpayFailureResponse
   ): Promise<void> => {
-    if (wooOrder?.id) {
-      try {
-        await updateWooCommerceOrderStatus(wooOrder.id, "failed");
-      } catch {
-        // ignore
-      }
-    }
+    await cancelOnlineOrder(order, "failed");
 
     const errorMessage =
       response?.error?.description || "Payment was not successful";
@@ -497,23 +379,18 @@ export default function Checkout(): React.ReactElement {
     setTimeout(() => {
       const params = new URLSearchParams({
         error: errorMessage,
-        ...(wooOrder?.id && { wcOrderId: wooOrder.id.toString() }),
-        amount: finalTotal.toFixed(2),
+        wcOrderId: order.orderId.toString(),
+        amount: order.total.toFixed(2),
+        customer: form.name,
       });
-      router.push(`/payment-failed?${params.toString()}`);
+      router.push(`/order-failed?${params.toString()}`);
     }, 1500);
   };
 
   const handlePaymentDismiss = async (
-    wooOrder: WooCommerceOrder | null
+    order: PlacedOrder
   ): Promise<void> => {
-    if (wooOrder?.id) {
-      try {
-        await updateWooCommerceOrderStatus(wooOrder.id, "cancelled");
-      } catch {
-        // ignore
-      }
-    }
+    await cancelOnlineOrder(order, "cancelled");
 
     toast({
       title: "Payment Cancelled",
@@ -527,10 +404,11 @@ export default function Checkout(): React.ReactElement {
     setTimeout(() => {
       const params = new URLSearchParams({
         error: "Payment was cancelled by user",
-        ...(wooOrder?.id && { wcOrderId: wooOrder.id.toString() }),
-        amount: finalTotal.toFixed(2),
+        wcOrderId: order.orderId.toString(),
+        amount: order.total.toFixed(2),
+        customer: form.name,
       });
-      router.push(`/payment-failed?${params.toString()}`);
+      router.push(`/order-failed?${params.toString()}`);
     }, 1500);
   };
 
@@ -538,8 +416,6 @@ export default function Checkout(): React.ReactElement {
     event: FormEvent<HTMLFormElement>
   ): Promise<void> {
     event.preventDefault();
-
-    let wooOrder: WooCommerceOrder | null = null;
 
     try {
       if (!validateForm()) {
@@ -572,123 +448,55 @@ export default function Checkout(): React.ReactElement {
         return;
       }
 
-      const fullAddress = `${form.address}, ${form.city}, ${form.state} - ${form.pincode}`;
+      const placed = await postJson<PlacedOrder>("/api/checkout", {
+        items: items.map((item) => ({
+          product_id: item.id,
+          variation_id: item.variationId,
+          quantity: item.quantity,
+        })),
+        customer: form,
+        coupon: appliedCoupon || undefined,
+        payment_method: paymentMethod,
+      });
 
-      const orderData: Record<string, unknown> = {
-        payment_method: isCod ? "cod" : "razorpay",
-        payment_method_title: isCod
-          ? "Cash on Delivery"
-          : "Razorpay (Credit Card/Debit Card/NetBanking/UPI)",
-        status: isCod ? "processing" : "pending",
-        set_paid: false,
-        customer_id: user ? user.id : 0, // ✅ Link to user account if logged in
-        billing: {
-          first_name: form.name,
-          last_name: "",
-          address_1: form.address,
-          address_2: "",
-          city: form.city,
-          state: form.state,
-          postcode: form.pincode,
-          country: "IN",
-          email: form.email,
-          phone: form.phone,
-        },
-        shipping: {
-          first_name: form.name,
-          last_name: "",
-          address_1: form.address,
-          address_2: "",
-          city: form.city,
-          state: form.state,
-          postcode: form.pincode,
-          country: "IN",
-        },
-        line_items: getLineItems(),
-        shipping_lines: [],
-        fee_lines: isCod
-          ? [{ name: "COD Charges", total: COD_FEE.toString(), tax_status: "none" }]
-          : [],
-        coupon_lines: [],
-        customer_note:
-          form.notes +
-          (form.notes ? "\n\n" : "") +
-          `WhatsApp: ${form.whatsapp}\n` +
-          `Full Address: ${fullAddress}` +
-          (appliedCoupon
-            ? `\nCoupon Applied: ${appliedCoupon} (₹${couponDiscount} discount)`
-            : "") +
-          (freeGift.eligible
-            ? `\nFree Gifts: Premium Sticky Pad + Cable Protector`
-            : ""),
-        meta_data: [
-          { key: "whatsapp_number", value: form.whatsapp },
-          { key: "free_gifts", value: freeGift.eligible ? "yes" : "no" },
-          { key: "full_address", value: fullAddress },
-          { key: "original_subtotal", value: total.toString() },
-          { key: "delivery_charges", value: "0" },
-          { key: "final_total", value: payableTotal.toString() },
-          { key: "user_type", value: user ? "registered" : "guest" }, // ✅ Track user type
-          { key: "payment_mode", value: isCod ? "cod" : "online" },
-          ...(appliedCoupon
-            ? [
-                { key: "coupon_code", value: appliedCoupon },
-                {
-                  key: "coupon_discount",
-                  value: couponDiscount.toString(),
-                },
-              ]
-            : []),
-        ],
-      };
+      if (Math.abs(placed.total - payableTotal) >= 1) {
+        toast({
+          title: "Prices updated",
+          description: `Your order total is ₹${placed.total.toFixed(2)} at current prices.`,
+        });
+      }
 
-      wooOrder = await createWooCommerceOrder(orderData);
-
-      if (isCod) {
-        const placedOrder = wooOrder;
-        trackPurchase(
-          items.map((item) => ({
-            id: item.id,
-            name: item.name,
-            price: parseFloat(item.price),
-            quantity: item.quantity,
-          })),
-          payableTotal,
-          `cod-${placedOrder.id}`
-        );
+      if (placed.paymentMethod === "cod") {
+        trackOrder(placed, `cod-${placed.orderId}`);
         clear();
         toast({
           title: "Order Placed",
-          description: `Order #${placedOrder.id} confirmed. Pay ₹${payableTotal.toFixed(2)} on delivery.`,
+          description: `Order #${placed.orderId} confirmed. Pay ₹${placed.total.toFixed(2)} on delivery.`,
         });
-        setTimeout(() => {
-          if (user) {
-            router.push(`/dashboard/orders/${placedOrder.id}`);
-          } else {
-            router.push(
-              `/order-confirmation?wcOrderId=${placedOrder.id}&cod=1&amount=${payableTotal.toFixed(
-                2
-              )}&customer=${encodeURIComponent(form.name)}`
-            );
-          }
-        }, 1000);
+        setTimeout(() => goToConfirmation(placed), 1000);
         setLoading(false);
         setStep("form");
         return;
       }
 
+      if (!placed.razorpay || !window.Razorpay) {
+        await cancelOnlineOrder(placed, "cancelled");
+        throw new Error("Payment system not loaded, please refresh and try again");
+      }
+
       const razorpayOptions: RazorpayOptions = {
-        key: RAZORPAY_CONFIG.KEY_ID,
-        amount: Math.round(finalTotal * 100),
-        currency: "INR",
+        key: placed.razorpay.keyId,
+        order_id: placed.razorpay.orderId,
+        amount: placed.razorpay.amount,
+        currency: placed.razorpay.currency,
         name: RAZORPAY_CONFIG.COMPANY_NAME,
-        description: `Order #${wooOrder.id}`,
+        description: `Order #${placed.orderId}`,
         handler: (response: RazorpayHandlerResponse) => {
-          void handlePaymentSuccess(wooOrder!, response);
+          void handlePaymentSuccess(placed, response);
         },
         modal: {
           ondismiss: () => {
-            void handlePaymentDismiss(wooOrder);
+            void handlePaymentDismiss(placed);
           },
         },
         prefill: {
@@ -705,28 +513,16 @@ export default function Checkout(): React.ReactElement {
         },
       };
 
-      if (!window.Razorpay) throw new Error("Payment system not loaded");
       const rzp = new window.Razorpay(razorpayOptions);
-
       rzp.on("payment.failed", (response: RazorpayFailureResponse) => {
-        void handlePaymentFailure(wooOrder, response);
+        void handlePaymentFailure(placed, response);
       });
-
       rzp.open();
       setLoading(false);
     } catch (err) {
-      if (wooOrder?.id) {
-        try {
-          await updateWooCommerceOrderStatus(wooOrder.id, "cancelled");
-        } catch {
-          // ignore
-        }
-      }
-
       toast({
         title: "Checkout Failed",
-        description:
-          err instanceof Error ? err.message : "Please try again",
+        description: err instanceof Error ? err.message : "Please try again",
         variant: "destructive",
       });
       setLoading(false);
