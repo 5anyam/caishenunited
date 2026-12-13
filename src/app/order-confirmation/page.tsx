@@ -35,6 +35,17 @@ export default function OrderConfirmation() {
             <div className="text-sm text-gray-500">Payment ID: <span className="font-medium">{razorpayId}</span></div>
           ) : null}
         </div>
+        {wcOrderId && (
+          <p className="text-sm text-gray-500 mt-2">
+            Need to change the delivery address?{' '}
+            <Link
+              href={`/manage-order?order=${encodeURIComponent(wcOrderId)}${email ? `&email=${encodeURIComponent(email)}` : ''}`}
+              className="text-[#9e734d] font-medium hover:underline"
+            >
+              Change it here
+            </Link>
+          </p>
+        )}
         <Link
           href="/"
           className="mt-6 inline-block px-8 py-3 text-sm text-white bg-[#9e734d] rounded-lg hover:bg-[#8a6342] transition"

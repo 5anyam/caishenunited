@@ -304,6 +304,12 @@ const Dashboard = () => {
                     >
                       View Details
                     </Link>
+                    <Link
+                      href={`/manage-order?order=${order.id}&email=${encodeURIComponent(order.billing?.email ?? '')}`}
+                      className="ml-3 px-4 py-2 border border-[#9e734d] text-[#9e734d] rounded-lg hover:bg-[#9e734d]/10 transition-all text-sm font-medium inline-block"
+                    >
+                      Change Address
+                    </Link>
                   </div>
                 </div>
               ))}

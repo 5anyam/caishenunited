@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCart } from "../../../lib/cart";
 import { getFreeGiftStatus, FREE_GIFT_MIN_COVER_TOTAL, FREE_GIFT_MIN_COVER_QTY, MIN_ORDER_FOR_OFFERS } from "../../../lib/freeGifts";
 import { COD_FEE, validateCoupon as validateCouponRule } from "../../../lib/pricing";
+import { INDIAN_STATES } from "../../../lib/indianStates";
 import { useAuth } from "../../../lib/AuthContext"; // ✅ Auth integration
 import { toast } from "../../../hooks/use-toast";
 import { useFacebookPixel } from "../../../hooks/useFacebookPixel";
@@ -112,10 +113,20 @@ const postJson = async <T,>(url: string, body: unknown): Promise<T> => {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+  const data = (await res.json().catch(() => ({}))) as T & { error?: string; code?: string };
+  if (res.status === 401 && data.code === "LOGIN_REQUIRED") throw new LoginRequiredError();
   if (!res.ok) throw new Error(data.error || "Something went wrong, please try again");
   return data;
 };
+
+class LoginRequiredError extends Error {
+  constructor() {
+    super("Please log in to place your order");
+  }
+}
+
+const LOGIN_FOR_CHECKOUT = "/login?redirect=%2Fcheckout";
+const REGISTER_FOR_CHECKOUT = "/register?redirect=%2Fcheckout";
 
 const cancelOnlineOrder = (order: PlacedOrder, reason: "failed" | "cancelled") =>
   postJson("/api/checkout/cancel", {
@@ -127,7 +138,19 @@ const cancelOnlineOrder = (order: PlacedOrder, reason: "failed" | "cancelled") =
 export default function Checkout(): React.ReactElement {
   const { items, clear } = useCart();
   const router = useRouter();
-  const { user } = useAuth(); // ✅ Get logged-in user
+  const { user, loading: authLoading, logout } = useAuth();
+
+  // A login saved in the browser can outlive the server session: check it
+  // up front so the customer logs in before filling the form, not after.
+  useEffect(() => {
+    if (!user) return;
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((r) => {
+        if (r.status === 401) logout();
+      })
+      .catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
   const { trackInitiateCheckout, trackAddPaymentInfo, trackPurchase } =
     useFacebookPixel();
 
@@ -520,6 +543,13 @@ export default function Checkout(): React.ReactElement {
       rzp.open();
       setLoading(false);
     } catch (err) {
+      if (err instanceof LoginRequiredError) {
+        // The saved login expired: clear it and send them to log in (cart is kept).
+        logout();
+        toast({ title: "Please log in again", description: "Your cart is saved." });
+        router.push(LOGIN_FOR_CHECKOUT);
+        return;
+      }
       toast({
         title: "Checkout Failed",
         description: err instanceof Error ? err.message : "Please try again",
@@ -553,6 +583,45 @@ export default function Checkout(): React.ReactElement {
     );
   }
 
+  if (authLoading) {
+    return <div className="min-h-screen bg-white" />;
+  }
+
+  if (!user) {
+    const count = items.reduce((n, i) => n + i.quantity, 0);
+    return (
+      <div className="min-h-screen bg-white">
+        <div className="max-w-md mx-auto text-center py-20 px-4">
+          <div className="border border-[#9e734d]/20 bg-[#fdf6e9] p-8 rounded-2xl shadow-sm">
+            <h1 className="text-2xl font-light text-gray-900 mb-2">Login to place your order</h1>
+            <p className="text-sm text-gray-600 mb-6">
+              Your cart ({count} {count === 1 ? "item" : "items"}) is saved. Log in or create a free
+              account so you can track your order and change the address from your dashboard.
+            </p>
+            <Link
+              href={LOGIN_FOR_CHECKOUT}
+              className="block w-full py-3 mb-3 text-sm text-white bg-gradient-to-r from-[#9e734d] to-[#b8834f] rounded-lg font-semibold hover:shadow-lg transition-all"
+            >
+              Login &amp; Continue
+            </Link>
+            <Link
+              href={REGISTER_FOR_CHECKOUT}
+              className="block w-full py-3 text-sm text-[#9e734d] border border-[#9e734d] rounded-lg font-semibold hover:bg-[#9e734d]/10 transition-all"
+            >
+              Create Account (1 minute)
+            </Link>
+            <p className="text-xs text-gray-500 mt-5">
+              Forgot your password?{" "}
+              <Link href="/forgot-password" className="text-[#9e734d] hover:underline">
+                Reset it here
+              </Link>
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <React.Fragment>
       <div className="min-h-screen bg-white pb-10">
@@ -566,22 +635,6 @@ export default function Checkout(): React.ReactElement {
               Complete your premium accessory purchase securely
             </p>
           </div>
-
-          {/* ✅ Login Prompt for Guest Users */}
-          {!user && (
-            <div className="mb-8 p-4 bg-[#fdf6e9] border border-[#9e734d]/20 rounded-lg">
-              <p className="text-sm text-gray-700 font-light">
-                Already have an account?{" "}
-                <Link
-                  href="/login"
-                  className="text-[#9e734d] font-semibold hover:underline"
-                >
-                  Login here
-                </Link>{" "}
-                to track your orders easily.
-              </p>
-            </div>
-          )}
 
           {/* ✅ User Welcome Message */}
           {user && (
@@ -1025,31 +1078,11 @@ export default function Checkout(): React.ReactElement {
                   onChange={onChange}
                 >
                   <option value="">Select State</option>
-                  <option value="Delhi">Delhi</option>
-                  <option value="Maharashtra">Maharashtra</option>
-                  <option value="Karnataka">Karnataka</option>
-                  <option value="Tamil Nadu">Tamil Nadu</option>
-                  <option value="Uttar Pradesh">Uttar Pradesh</option>
-                  <option value="West Bengal">West Bengal</option>
-                  <option value="Rajasthan">Rajasthan</option>
-                  <option value="Gujarat">Gujarat</option>
-                  <option value="Madhya Pradesh">Madhya Pradesh</option>
-                  <option value="Punjab">Punjab</option>
-                  <option value="Haryana">Haryana</option>
-                  <option value="Bihar">Bihar</option>
-                  <option value="Odisha">Odisha</option>
-                  <option value="Telangana">Telangana</option>
-                  <option value="Andhra Pradesh">Andhra Pradesh</option>
-                  <option value="Kerala">Kerala</option>
-                  <option value="Assam">Assam</option>
-                  <option value="Jharkhand">Jharkhand</option>
-                  <option value="Chhattisgarh">Chhattisgarh</option>
-                  <option value="Uttarakhand">Uttarakhand</option>
-                  <option value="Himachal Pradesh">Himachal Pradesh</option>
-                  <option value="Jammu and Kashmir">
-                    Jammu and Kashmir
-                  </option>
-                  <option value="Goa">Goa</option>
+                  {INDIAN_STATES.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
                 </select>
                 {errors.state && (
                   <p className="text-red-500 text-xs mt-1 font-light">

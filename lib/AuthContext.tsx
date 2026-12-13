@@ -13,7 +13,7 @@ interface User {
 
 interface RegisterData {
   email: string;
-  username: string;
+  username?: string;
   password: string;
   first_name?: string;
   last_name?: string;

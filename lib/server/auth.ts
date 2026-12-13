@@ -1,5 +1,28 @@
 // Server-only login against the WordPress login plugin.
 import 'server-only';
+import { wcGet } from './woocommerce';
+
+// Customers can type their email instead of their username: find the account's
+// username first, then log in with it.
+export async function usernameFor(identifier: string): Promise<string> {
+  if (!identifier.includes('@')) return identifier;
+  try {
+    const found = await wcGet<{ username: string; email: string }[]>('/customers', {
+      email: identifier.toLowerCase(),
+      role: 'all',
+      per_page: 1,
+    });
+    return found[0]?.username || identifier;
+  } catch {
+    return identifier;
+  }
+}
+
+// A username made from the email, e.g. rahul.k@gmail.com -> rahul.k4821.
+export function usernameFromEmail(email: string): string {
+  const base = email.split('@')[0].replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 40) || 'customer';
+  return `${base}${Math.floor(1000 + Math.random() * 9000)}`;
+}
 
 interface PluginLogin {
   success?: boolean;

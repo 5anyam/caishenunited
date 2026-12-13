@@ -10,12 +10,22 @@ export async function GET(request: NextRequest) {
   const session = getSession(request);
   if (!session) return NextResponse.json({ error: 'Please log in again' }, { status: 401 });
   try {
-    const orders = await wcGet<WCOrder[]>('/orders', {
-      customer: session.id,
-      per_page: 50,
-      order: 'desc',
-      orderby: 'date',
-    });
+    // Orders placed while logged in, plus older guest orders placed with the
+    // same email (WooCommerce links these the same way on registration).
+    const email = (session.email || '').toLowerCase();
+    const [own, guest] = await Promise.all([
+      wcGet<WCOrder[]>('/orders', { customer: session.id, per_page: 50, order: 'desc', orderby: 'date' }),
+      email
+        ? wcGet<WCOrder[]>('/orders', { search: email, customer: 0, per_page: 50, order: 'desc', orderby: 'date' }).catch(
+            () => [] as WCOrder[]
+          )
+        : Promise.resolve([] as WCOrder[]),
+    ]);
+    const seen = new Set(own.map((o) => o.id));
+    const orders = [
+      ...own,
+      ...guest.filter((o) => !seen.has(o.id) && (o.billing?.email || '').toLowerCase() === email),
+    ].sort((x, y) => (x.date_created < y.date_created ? 1 : -1));
     return NextResponse.json(
       orders.map((o) => ({
         id: o.id,

@@ -2,15 +2,15 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '../../../lib/AuthContext';
-import { User, Mail, Lock, ArrowRight, Eye, EyeOff } from 'lucide-react';
+import { Mail, Lock, ArrowRight, Eye, EyeOff } from 'lucide-react';
 import Link from 'next/link';
+import { nextPath, withRedirect } from '../../../lib/redirect';
 
 export default function RegisterPage() {
   const router = useRouter();
   const { register } = useAuth();
   
   const [formData, setFormData] = useState({
-    username: '',
     email: '',
     password: '',
     confirmPassword: '',
@@ -42,22 +42,21 @@ export default function RegisterPage() {
       return;
     }
 
-    if (formData.password.length < 6) {
-      setError('Password must be at least 6 characters');
+    if (formData.password.length < 8) {
+      setError('Password must be at least 8 characters');
       setLoading(false);
       return;
     }
 
     try {
       await register({
-        username: formData.username,
         email: formData.email,
         password: formData.password,
         first_name: formData.first_name,
         last_name: formData.last_name,
       });
       
-      router.push('/dashboard');
+      router.push(nextPath());
     } catch (err) {
       if (err instanceof Error) {
         setError(err.message);
@@ -85,25 +84,6 @@ export default function RegisterPage() {
           )}
 
           <div className="space-y-6">
-            {/* Username */}
-            <div>
-              <label className="block text-sm font-medium text-[#2d2416] mb-2">
-                Username *
-              </label>
-              <div className="relative">
-                <User className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                <input
-                  type="text"
-                  name="username"
-                  value={formData.username}
-                  onChange={handleChange}
-                  className="w-full pl-10 pr-4 py-3 border border-[#9e734d]/30 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#9e734d]/50"
-                  placeholder="Choose a username"
-                  required
-                />
-              </div>
-            </div>
-
             {/* First Name & Last Name */}
             <div className="grid grid-cols-2 gap-4">
               <div>
@@ -166,9 +146,9 @@ export default function RegisterPage() {
                   value={formData.password}
                   onChange={handleChange}
                   className="w-full pl-10 pr-12 py-3 border border-[#9e734d]/30 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#9e734d]/50"
-                  placeholder="Create password (min 6 characters)"
+                  placeholder="Create password (min 8 characters)"
                   required
-                  minLength={6}
+                  minLength={8}
                 />
                 <button
                   type="button"
@@ -219,7 +199,7 @@ export default function RegisterPage() {
 
           <div className="mt-6 text-center text-sm text-gray-600">
             Already have an account?{' '}
-            <Link href="/login" className="text-[#9e734d] font-semibold hover:underline">
+            <Link href={withRedirect('/login')} className="text-[#9e734d] font-semibold hover:underline">
               Login here
             </Link>
           </div>

@@ -151,6 +151,11 @@ export default function Footer() {
                 </Link>
               </li>
               <li>
+                <Link href="/manage-order" className="text-xs text-gray-400 hover:text-[#9e734d] transition-colors font-light">
+                  Manage Order / Change Address
+                </Link>
+              </li>
+              <li>
                 <Link href="/contact" className="text-xs text-gray-400 hover:text-[#9e734d] transition-colors font-light">
                   Contact Us
                 </Link>

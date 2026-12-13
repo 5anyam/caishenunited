@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '../../../lib/AuthContext';
 import { Lock, User, ArrowRight } from 'lucide-react';
 import Link from 'next/link';
+import { nextPath, withRedirect } from '../../../lib/redirect';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -20,7 +21,7 @@ export default function LoginPage() {
 
     try {
       await login(username, password);
-      router.push('/dashboard');
+      router.push(nextPath());
     } catch (err) {
       if (err instanceof Error) {
         setError(err.message);
@@ -99,7 +100,7 @@ export default function LoginPage() {
 
           <div className="mt-6 text-center text-sm text-gray-600">
             Don&apos;t have an account?{' '}
-            <Link href="/register" className="text-[#9e734d] font-semibold hover:underline">
+            <Link href={withRedirect('/register')} className="text-[#9e734d] font-semibold hover:underline">
               Register here
             </Link>
           </div>

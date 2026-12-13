@@ -31,6 +31,14 @@ interface CheckoutBody {
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 
 export async function POST(request: NextRequest) {
+  const session = getSession(request);
+  if (!session) {
+    return NextResponse.json(
+      { error: 'Please log in to place your order', code: 'LOGIN_REQUIRED' },
+      { status: 401 }
+    );
+  }
+
   let body: CheckoutBody;
   try {
     body = (await request.json()) as CheckoutBody;
@@ -146,7 +154,6 @@ export async function POST(request: NextRequest) {
   );
 
   /* ---- WooCommerce order ---- */
-  const session = getSession(request);
   const fullAddress = `${customer.address}, ${customer.city}, ${customer.state} - ${customer.pincode}`;
   const address = {
     first_name: customer.name,
@@ -167,8 +174,9 @@ export async function POST(request: NextRequest) {
         paymentMethod === 'cod' ? 'Cash on Delivery' : 'Razorpay (Credit Card/Debit Card/NetBanking/UPI)',
       status: paymentMethod === 'cod' ? 'processing' : 'pending',
       set_paid: false,
-      customer_id: session?.id ?? 0,
-      billing: { ...address, email: customer.email, phone: customer.phone },
+      customer_id: session.id,
+      // Account email, so the order always shows on the customer's dashboard.
+      billing: { ...address, email: session.email || customer.email, phone: customer.phone },
       shipping: address,
       // Coupon is spread over the items (ex-GST). A negative fee line would make
       // WooCommerce take GST off the discount as well.
@@ -196,7 +204,7 @@ export async function POST(request: NextRequest) {
         { key: 'original_subtotal', value: subtotal.toString() },
         { key: 'delivery_charges', value: '0' },
         { key: 'final_total', value: total.toString() },
-        { key: 'user_type', value: session ? 'registered' : 'guest' },
+        { key: 'user_type', value: 'registered' },
         { key: 'payment_mode', value: paymentMethod },
         ...(couponCode
           ? [
