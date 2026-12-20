@@ -97,16 +97,16 @@ export default function TermsOfService() {
                 <div className="flex-1">
                   <h2 className="text-xl md:text-2xl font-semibold text-gray-900 mb-3 md:mb-4">Returns & Quality Assurance (7-Day Policy)</h2>
                   <p className="text-sm md:text-base text-gray-600 leading-relaxed mb-4">
-                    Returns and replacements apply strictly to items verified as defective or damaged due to manufacturing faults, reported within <span className="font-semibold text-[#9e734d]">7 days of delivery</span> with valid proof or documented evidence.
+                    Eligible returns must be requested within <span className="font-semibold text-[#9e734d]">7 days of delivery</span>. Approved refunds are processed to your original payment method within 5–7 business days. See our Return & Refund Policy for full details.
                   </p>
                   <ul className="space-y-2 md:space-y-3 text-sm md:text-base text-gray-600">
                     <li className="flex gap-2 md:gap-3">
                       <ChevronRight className="w-4 h-4 md:w-5 md:h-5 text-[#9e734d] flex-shrink-0 mt-0.5" />
-                      <span>Manufacturing defects must be reported within 7 days with photographic evidence</span>
+                      <span>Returned items are inspected before a return is approved or rejected</span>
                     </li>
                     <li className="flex gap-2 md:gap-3">
                       <ChevronRight className="w-4 h-4 md:w-5 md:h-5 text-[#9e734d] flex-shrink-0 mt-0.5" />
-                      <span>Product must be unused and in original packaging with all accessories</span>
+                      <span>Product must be unused, in original packaging and with proof of purchase</span>
                     </li>
                     <li className="flex gap-2 md:gap-3">
                       <ChevronRight className="w-4 h-4 md:w-5 md:h-5 text-[#9e734d] flex-shrink-0 mt-0.5" />
@@ -114,7 +114,7 @@ export default function TermsOfService() {
                     </li>
                     <li className="flex gap-2 md:gap-3">
                       <ChevronRight className="w-4 h-4 md:w-5 md:h-5 text-[#9e734d] flex-shrink-0 mt-0.5" />
-                      <span>Returns due to incorrect product selection or buyer remorse are not accepted</span>
+                      <span>We cover return shipping for defective or incorrect items; for other returns the customer pays it. Custom-made and hygiene-sensitive items are returnable only if defective on arrival</span>
                     </li>
                   </ul>
                 </div>

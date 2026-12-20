@@ -1,12 +1,13 @@
 'use client';
 import Link from "next/link";
 import { useCart } from "../../../lib/cart";
+import { lineTotal, packSaving } from "../../../lib/pricing";
 import { Trash2, Minus, Plus, Package, Star } from "lucide-react";
 
 
 export default function CartPage() {
   const { items, increment, decrement, removeFromCart } = useCart();
-  const total = items.reduce((sum, i) => sum + parseFloat(i.price) * i.quantity, 0);
+  const total = items.reduce((sum, i) => sum + lineTotal(i), 0);
   const totalItems = items.reduce((sum, i) => sum + i.quantity, 0);
 
 
@@ -183,9 +184,12 @@ export default function CartPage() {
                               <div className="flex justify-between">
                                 <span className="text-xs text-gray-600 dark:text-gray-400 font-light uppercase tracking-widest">Subtotal</span>
                                 <span className="text-base font-light text-gray-900 dark:text-white">
-                                  ₹{(parseFloat(item.price) * item.quantity).toLocaleString()}
+                                  ₹{lineTotal(item).toLocaleString()}
                                 </span>
                               </div>
+                              {packSaving(item) > 0 && (
+                                <p className="text-xs text-green-600 mt-1">2 Pack offer: ₹{packSaving(item)} off</p>
+                              )}
                             </div>
                           </div>
                         </div>

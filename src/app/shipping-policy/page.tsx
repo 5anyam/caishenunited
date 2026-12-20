@@ -155,7 +155,7 @@ export default function ShippingPolicy() {
                 <ChevronRight className="w-5 h-5" />
               </Link>
               <Link
-                href="/return-policy"
+                href="/returns-and-refunds-policy"
                 className="inline-flex items-center gap-2 px-8 py-4 border-2 border-[#9e734d] text-[#2d2416] rounded-full hover:bg-[#9e734d]/10 transition-all"
               >
                 View Return Policy

@@ -18,6 +18,7 @@ export type Product = {
   variationId?: number
   attributes?: VariationAttribute[]
   isMobileCover?: boolean
+  isChargerProtector?: boolean
 }
 
 export type CartItem = Product & { quantity: number }
@@ -120,7 +121,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     const stored = typeof window !== 'undefined' ? localStorage.getItem('cart') : null
     if (stored) {
       try {
-        const items = JSON.parse(stored) as CartItem[]
+        // Carts saved before the 2 Pack offer don't have this flag yet.
+        const items = (JSON.parse(stored) as CartItem[]).map((i) => ({
+          ...i,
+          isChargerProtector: i.isChargerProtector ?? /charger'?s? protector/i.test(i.name),
+        }))
         dispatch({ type: 'load', items })
       } catch (error) {
         console.error('Failed to load cart from localStorage:', error)

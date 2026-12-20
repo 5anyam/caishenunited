@@ -28,8 +28,7 @@ export default function Whatsapp() {
     <>
       {/* WhatsApp Button - Lower z-index to stay behind cart drawer */}
       <div
-        className="fixed z-[30]"
-        style={{ bottom: 160, right: 24 }}
+        className="fixed z-[30] right-2 bottom-[124px] md:right-6 md:bottom-[160px]"
         aria-live="polite"
       >
         <Link
@@ -43,13 +42,13 @@ export default function Whatsapp() {
           className="group relative inline-flex items-center justify-center"
         >
           {/* Ping ring */}
-          <span className="absolute inset-0 rounded-xl ring-2 ring-emerald-300/50 animate-ping" />
+          <span className="absolute inset-0 rounded-xl ring-2 ring-emerald-300/50 animate-ping hidden md:block" />
 
 
           {/* Button */}
           <span
             className="
-              relative inline-flex h-12 w-12 items-center justify-center rounded-xl
+              relative inline-flex h-8 w-8 md:h-12 md:w-12 items-center justify-center rounded-lg md:rounded-xl
               bg-emerald-500 text-white shadow-lg shadow-emerald-500/20
               transition-all duration-300
               hover:translate-y-[-2px] hover:shadow-xl hover:shadow-emerald-500/30
@@ -58,7 +57,7 @@ export default function Whatsapp() {
               dark:shadow-emerald-400/10 dark:hover:shadow-emerald-400/20
             "
           >
-            <IconBrandWhatsapp className="h-6 w-6" aria-hidden="true" />
+            <IconBrandWhatsapp className="h-4 w-4 md:h-6 md:w-6" aria-hidden="true" />
           </span>
         </Link>
       </div>
@@ -66,8 +65,7 @@ export default function Whatsapp() {
 
       {/* Call Button - Mobile Only - Lower z-index to stay behind cart drawer */}
       <div
-        className="fixed z-[30] md:hidden"
-        style={{ bottom: 90, right: 24 }}
+        className="fixed z-[30] right-2 bottom-[84px] md:hidden"
         aria-live="polite"
       >
         <a
@@ -78,14 +76,10 @@ export default function Whatsapp() {
           data-channel="phone"
           className="group relative inline-flex items-center justify-center"
         >
-          {/* Ping ring */}
-          <span className="absolute inset-0 rounded-xl ring-2 ring-blue-300/50 animate-ping" />
-
-
           {/* Button */}
           <span
             className="
-              relative inline-flex h-12 w-12 items-center justify-center rounded-xl
+              relative inline-flex h-8 w-8 md:h-12 md:w-12 items-center justify-center rounded-lg md:rounded-xl
               bg-blue-500 text-white shadow-lg shadow-blue-500/20
               transition-all duration-300
               hover:translate-y-[-2px] hover:shadow-xl hover:shadow-blue-500/30
@@ -94,7 +88,7 @@ export default function Whatsapp() {
               dark:shadow-blue-400/10 dark:hover:shadow-blue-400/20
             "
           >
-            <IconPhone className="h-6 w-6" aria-hidden="true" />
+            <IconPhone className="h-4 w-4 md:h-6 md:w-6" aria-hidden="true" />
           </span>
         </a>
       </div>

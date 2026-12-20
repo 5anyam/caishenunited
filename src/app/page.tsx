@@ -919,7 +919,7 @@ export default function Homepage() {
               {
                 icon: Award,
                 title: "Premium Quality",
-                desc: "We stand behind our products with comprehensive warranty coverage"
+                desc: "Every product comes with a 30-day warranty against manufacturing defects"
               }
             ].map((item, i) => {
               const Icon = item.icon;

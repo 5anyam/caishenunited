@@ -12,7 +12,7 @@ import Loader from '../../components/Loader';
 
 export const metadata = {
   title: 'Caishen United - Premium Phone Cases & Accessories | Military-Grade Protection',
-  description: 'Discover Caishen United\'s collection of premium phone cases and accessories. Military-grade protection meets timeless design. Shop iPhone, Samsung, OnePlus cases and more with lifetime warranty.',
+  description: 'Discover Caishen United\'s collection of premium phone cases and accessories. Military-grade protection meets timeless design. Shop iPhone, Samsung, OnePlus cases and more with a 30-day warranty.',
   keywords: 'premium phone cases, luxury phone covers, iPhone cases India, Samsung cases, military grade phone protection, designer phone cases, phone accessories, premium mobile covers, shock proof cases, wireless chargers, screen protectors, Caishen United',
   openGraph: {
     title: 'Caishen United - Premium Phone Cases & Accessories',

@@ -4,7 +4,7 @@ import React, { useState, useEffect, ChangeEvent, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useCart } from "../../../lib/cart";
 import { getFreeGiftStatus, FREE_GIFT_MIN_COVER_TOTAL, FREE_GIFT_MIN_COVER_QTY, MIN_ORDER_FOR_OFFERS } from "../../../lib/freeGifts";
-import { COD_FEE, validateCoupon as validateCouponRule } from "../../../lib/pricing";
+import { COD_FEE, lineTotal, packSaving, validateCoupon as validateCouponRule } from "../../../lib/pricing";
 import { INDIAN_STATES } from "../../../lib/indianStates";
 import { useAuth } from "../../../lib/AuthContext"; // ✅ Auth integration
 import { toast } from "../../../hooks/use-toast";
@@ -154,10 +154,7 @@ export default function Checkout(): React.ReactElement {
   const { trackInitiateCheckout, trackAddPaymentInfo, trackPurchase } =
     useFacebookPixel();
 
-  const total = items.reduce(
-    (sum, i) => sum + parseFloat(i.price) * i.quantity,
-    0
-  );
+  const total = items.reduce((sum, i) => sum + lineTotal(i), 0);
 
   const freeGift = getFreeGiftStatus(items);
 
@@ -210,7 +207,7 @@ export default function Checkout(): React.ReactElement {
       const cartItems: CartItem[] = items.map((item) => ({
         id: item.id,
         name: item.name,
-        price: parseFloat(item.price),
+        price: lineTotal(item) / item.quantity,
         quantity: item.quantity,
       }));
       trackInitiateCheckout(cartItems, finalTotal);
@@ -296,7 +293,7 @@ export default function Checkout(): React.ReactElement {
       const cartItems: CartItem[] = items.map((item) => ({
         id: item.id,
         name: item.name,
-        price: parseFloat(item.price),
+        price: lineTotal(item) / item.quantity,
         quantity: item.quantity,
       }));
       trackAddPaymentInfo(cartItems, finalTotal);
@@ -343,7 +340,7 @@ export default function Checkout(): React.ReactElement {
       items.map((item) => ({
         id: item.id,
         name: item.name,
-        price: parseFloat(item.price),
+        price: lineTotal(item) / item.quantity,
         quantity: item.quantity,
       })),
       order.total,
@@ -663,9 +660,14 @@ export default function Checkout(): React.ReactElement {
                     <span className="text-gray-500 text-xs ml-2">
                       {item.quantity}
                     </span>
+                    {packSaving(item) > 0 && (
+                      <span className="block text-xs text-green-600">
+                        2 Pack offer: ₹{packSaving(item)} off
+                      </span>
+                    )}
                   </div>
                   <span className="font-light text-sm text-gray-900">
-                    ₹{(parseFloat(item.price) * item.quantity).toFixed(2)}
+                    ₹{lineTotal(item).toFixed(2)}
                   </span>
                 </div>
               ))}

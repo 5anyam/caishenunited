@@ -290,7 +290,7 @@ export default function WarrantyPolicy() {
               {
                 title: "Return & Refund Policy",
                 description: "Learn about our hassle-free return process and refund guidelines",
-                link: "/return-policy",
+                link: "/returns-and-refunds-policy",
                 icon: RefreshCw
               },
               {

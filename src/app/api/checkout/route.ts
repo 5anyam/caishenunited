@@ -11,7 +11,15 @@ import {
 } from '../../../../lib/server/woocommerce';
 import { createRazorpayOrder, razorpayKeyId } from '../../../../lib/server/razorpay';
 import { getSession } from '../../../../lib/server/session';
-import { COD_FEE, GST_RATE, validateCoupon, type PaymentMethod } from '../../../../lib/pricing';
+import {
+  COD_FEE,
+  GST_RATE,
+  isChargerProtectorProduct,
+  lineTotal,
+  packSaving,
+  validateCoupon,
+  type PaymentMethod,
+} from '../../../../lib/pricing';
 import { getFreeGiftStatus, isMobileCoverProduct } from '../../../../lib/freeGifts';
 
 export const dynamic = 'force-dynamic';
@@ -101,6 +109,7 @@ export async function POST(request: NextRequest) {
     name: string;
     unitPrice: number;
     isMobileCover: boolean;
+    isChargerProtector: boolean;
   }>;
   try {
     const products = await getProductsByIds(Array.from(new Set(lines.map((l) => l.productId))));
@@ -130,6 +139,7 @@ export async function POST(request: NextRequest) {
           name: p.name,
           unitPrice,
           isMobileCover: isMobileCoverProduct(p.categories),
+          isChargerProtector: isChargerProtectorProduct(p.categories),
         };
       })
     );
@@ -138,7 +148,9 @@ export async function POST(request: NextRequest) {
   }
 
   /* ---- Totals ---- */
-  const subtotal = priced.reduce((s, l) => s + l.unitPrice * l.quantity, 0);
+  const charge = (l: (typeof priced)[number]) => lineTotal({ ...l, price: l.unitPrice });
+  const subtotal = priced.reduce((s, l) => s + charge(l), 0);
+  const packDiscount = priced.reduce((s, l) => s + packSaving({ ...l, price: l.unitPrice }), 0);
   let couponCode = '';
   let discount = 0;
   if (typeof body.coupon === 'string' && body.coupon.trim()) {
@@ -178,16 +190,17 @@ export async function POST(request: NextRequest) {
       // Account email, so the order always shows on the customer's dashboard.
       billing: { ...address, email: session.email || customer.email, phone: customer.phone },
       shipping: address,
-      // Coupon is spread over the items (ex-GST). A negative fee line would make
+      // Pack offer and coupon are spread over the items (ex-GST). A negative fee line would make
       // WooCommerce take GST off the discount as well.
       line_items: priced.map((l) => {
         const net = (l.unitPrice * l.quantity) / (1 + GST_RATE);
+        const payable = charge(l) / (1 + GST_RATE);
         return {
           product_id: l.productId,
           ...(l.variationId ? { variation_id: l.variationId } : {}),
           quantity: l.quantity,
-          ...(discount > 0
-            ? { subtotal: net.toFixed(4), total: (net * (1 - discount / subtotal)).toFixed(4) }
+          ...(discount > 0 || packDiscount > 0
+            ? { subtotal: net.toFixed(4), total: (payable * (1 - discount / subtotal)).toFixed(4) }
             : {}),
         };
       }),
@@ -195,6 +208,7 @@ export async function POST(request: NextRequest) {
       customer_note:
         (customer.notes ? `${customer.notes}\n\n` : '') +
         `WhatsApp: ${customer.whatsapp}\nFull Address: ${fullAddress}` +
+        (packDiscount ? `\n2 Pack Offer: ₹${packDiscount} discount` : '') +
         (couponCode ? `\nCoupon Applied: ${couponCode} (₹${discount} discount)` : '') +
         (freeGift.eligible ? `\nFree Gifts: Premium Sticky Pad + Cable Protector` : ''),
       meta_data: [
@@ -206,6 +220,7 @@ export async function POST(request: NextRequest) {
         { key: 'final_total', value: total.toString() },
         { key: 'user_type', value: 'registered' },
         { key: 'payment_mode', value: paymentMethod },
+        ...(packDiscount ? [{ key: 'pack_discount', value: packDiscount.toString() }] : []),
         ...(couponCode
           ? [
               { key: 'coupon_code', value: couponCode },

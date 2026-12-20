@@ -19,7 +19,14 @@ import { useFacebookPixel } from '../../../../hooks/useFacebookPixel'
 import ImageGallery from '../../../../components/ImageGallery'
 import { Tab } from '@headlessui/react'
 import ProductFAQ from '../../../../components/ProductFaq'
-import ProductReviews from '../../../../components/ProductReviews'
+import {
+  isChargerProtectorProduct,
+  lineTotal,
+  packSaving,
+  PACK_DISCOUNT_PERCENT,
+  PACK_SIZE,
+} from '../../../../lib/pricing'
+import { BUY_BUTTON_NOTE } from '../../../../lib/storePolicy'
 import {
   Heart,
   Star,
@@ -183,9 +190,11 @@ export default function ProductClient({
   const salePrice = parseFloat(currentPrice)
   const regularPrice = parseFloat(currentRegularPrice)
   const hasSale = salePrice < regularPrice
-  const totalPrice = salePrice * quantity
-  const totalRegularPrice = regularPrice * quantity
-  const totalSaving = hasSale ? totalRegularPrice - totalPrice : 0
+  const isChargerProtector = isChargerProtectorProduct(product?.categories)
+  const totalPrice = lineTotal({ price: salePrice, quantity, isChargerProtector })
+  const packSaved = packSaving({ price: salePrice, quantity, isChargerProtector })
+  const totalRegularPrice = Math.max(regularPrice, salePrice) * quantity
+  const totalSaving = totalRegularPrice - totalPrice
 
   const isInStock =
     product && isVariableProduct(product)
@@ -280,6 +289,7 @@ export default function ProductClient({
     variationId: selectedVariation?.id,
     attributes: selectedVariation?.attributes,
     isMobileCover: isCover,
+    isChargerProtector,
   })
 
   const handleAddToCart = async () => {
@@ -309,7 +319,7 @@ export default function ProductClient({
         addToCart(cartProduct)
       }
 
-      trackAddToCart({ id: product.id, name: product.name, price: salePrice }, quantity)
+      trackAddToCart({ id: product.id, name: product.name, price: totalPrice / quantity }, quantity)
 
       triggerConfetti()
 
@@ -360,9 +370,9 @@ export default function ProductClient({
         addToCart(cartProduct)
       }
 
-      trackAddToCart({ id: product.id, name: product.name, price: salePrice }, quantity)
-      const cartItems = [{ id: product.id, name: product.name, price: salePrice, quantity }]
-      const total = salePrice * quantity
+      trackAddToCart({ id: product.id, name: product.name, price: totalPrice / quantity }, quantity)
+      const cartItems = [{ id: product.id, name: product.name, price: totalPrice / quantity, quantity }]
+      const total = totalPrice
       trackInitiateCheckout(cartItems, total)
 
       triggerConfetti()
@@ -442,8 +452,8 @@ export default function ProductClient({
 
             {/* Rating */}
             <div className="flex items-center gap-4 pb-8 border-b border-gray-100">
-              {(product.rating_count ?? 0) > 0 ? (
-                <a href="#reviews" className="flex items-center gap-2">
+              {(product.rating_count ?? 0) > 0 && (
+                <div className="flex items-center gap-2">
                   <div className="flex items-center gap-1">
                     {[...Array(5)].map((_, i) => (
                       <Star
@@ -459,11 +469,7 @@ export default function ProductClient({
                   <span className="text-xs text-gray-600 font-light">
                     {parseFloat(product.average_rating || '0').toFixed(1)} ({product.rating_count} review{product.rating_count === 1 ? '' : 's'})
                   </span>
-                </a>
-              ) : (
-                <a href="#reviews" className="text-xs text-gray-600 font-light underline underline-offset-4 hover:text-[#9e734d]">
-                  Be the first to review
-                </a>
+                </div>
               )}
               <button
                 onClick={() => setIsWishlisted(!isWishlisted)}
@@ -540,12 +546,12 @@ export default function ProductClient({
             )}
 
             {/* Premium Price Section */}
-            <div className="py-8 border-y border-gray-100 bg-gradient-to-r from-[#F5E6D3]/10 to-transparent -mx-6 px-6">
+            <div className="py-8 border-y border-gray-100 bg-gradient-to-r from-[#F5E6D3]/10 to-transparent -mx-4 px-4 sm:-mx-6 sm:px-6">
               <div className="flex items-baseline gap-4">
                 <span className="text-3xl font-light text-transparent bg-clip-text bg-gradient-to-r from-[#9e734d] to-[#8a6342]">
                   ₹{totalPrice.toLocaleString()}
                 </span>
-                {hasSale && (
+                {totalSaving > 0 && (
                   <>
                     <span className="line-through text-gray-400 font-light text-lg">
                       ₹{totalRegularPrice.toLocaleString()}
@@ -561,6 +567,7 @@ export default function ProductClient({
                 <div className="text-xs text-gray-500 mt-3 font-light flex items-center gap-2">
                   <div className="w-4 h-px bg-[#9e734d]/30" />
                   ₹{salePrice.toLocaleString()} per unit
+                  {packSaved > 0 && ` · 2 Pack offer: ₹${packSaved} off`}
                 </div>
               )}
               <div className="mt-4">
@@ -655,6 +662,45 @@ export default function ProductClient({
 )}
 
 
+            {/* Pack options (charger protectors only) */}
+            {isChargerProtector && (
+              <div>
+                <span className="block text-xs font-medium text-gray-600 mb-4 uppercase tracking-[0.2em]">
+                  Choose Pack
+                </span>
+                <div className="grid grid-cols-2 gap-3">
+                  {[1, PACK_SIZE].map((units) => {
+                    const pack = { price: salePrice, quantity: units, isChargerProtector }
+                    const selected = quantity === units
+                    return (
+                      <button
+                        key={units}
+                        type="button"
+                        aria-pressed={selected}
+                        disabled={!isInStock}
+                        onClick={() => setQuantity(units)}
+                        className={`relative text-left p-4 border-2 rounded transition-colors disabled:opacity-50 ${
+                          selected
+                            ? 'border-[#9e734d] bg-[#F5E6D3]/30'
+                            : 'border-gray-200 bg-white hover:border-[#9e734d]/50'
+                        }`}
+                      >
+                        <span className="block text-sm font-medium text-gray-900">{units} Pack</span>
+                        <span className="block text-lg text-[#9e734d]">₹{lineTotal(pack).toLocaleString()}</span>
+                        {packSaving(pack) > 0 ? (
+                          <span className="block text-xs font-medium text-green-600">
+                            {PACK_DISCOUNT_PERCENT}% OFF · Save ₹{packSaving(pack)}
+                          </span>
+                        ) : (
+                          <span className="block text-xs text-gray-500">Regular price</span>
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* Quantity Selector */}
             <div>
               <label className="block text-xs font-medium text-gray-600 mb-4 uppercase tracking-[0.2em]">
@@ -684,7 +730,7 @@ export default function ProductClient({
             </div>
 
             {/* Action Buttons */}
-            <div className="hidden lg:flex flex-col gap-4 pt-8">
+            <div className="flex flex-col gap-4 pt-2 lg:pt-8">
               <button
                 className={`group relative w-full bg-gradient-to-r from-[#9e734d] to-[#8a6342] text-white font-bold px-8 py-5 text-sm tracking-widest uppercase overflow-hidden transition-all duration-500 hover:shadow-[0_0_40px_rgba(158,115,77,0.5)] rounded ${
                   isAddingToCart || !isInStock ? 'opacity-75 cursor-not-allowed' : ''
@@ -732,6 +778,8 @@ export default function ProductClient({
                 )}
               </button>
             </div>
+
+            <p className="text-sm text-gray-700 leading-relaxed">{BUY_BUTTON_NOTE}</p>
 
             {/* Trust Badges */}
             <div className="grid grid-cols-2 gap-4 pt-8 border-t border-gray-100">
@@ -786,79 +834,37 @@ export default function ProductClient({
 
       {/* Mobile Bottom Bar */}
       <div
-        className={`lg:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 p-4 shadow-[0_-4px_20px_rgba(0,0,0,0.1)] transition-all duration-300 ${
+        className={`lg:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-4px_20px_rgba(0,0,0,0.1)] transition-all duration-300 ${
           isCartOpen
             ? 'translate-y-full opacity-0 pointer-events-none'
             : 'translate-y-0 opacity-100 z-40'
         }`}
       >
-        <div className="max-w-md mx-auto">
-          <div className="flex items-center gap-3 mb-4">
-            <div className="flex-1">
-              <div className="text-xs text-gray-500 mb-1 font-light uppercase tracking-wider">
-                Total
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-xl font-light text-transparent bg-clip-text bg-gradient-to-r from-[#9e734d] to-[#8a6342]">
-                  ₹{totalPrice.toLocaleString()}
-                </span>
-                {hasSale && (
-                  <span className="line-through text-gray-400 text-sm font-light">
-                    ₹{totalRegularPrice.toLocaleString()}
-                  </span>
-                )}
-              </div>
-            </div>
-            <div className="flex items-center border-2 border-gray-200 rounded">
-              <button
-                onClick={() => handleQuantityChange(-1)}
-                className="p-2.5 hover:bg-[#F5E6D3]/20"
-                disabled={quantity <= 1}
-              >
-                <Minus className="w-3 h-3 text-gray-900" />
-              </button>
-              <span className="px-4 py-2.5 text-sm font-light border-x-2 border-gray-200 text-gray-900">
-                {quantity}
-              </span>
-              <button
-                onClick={() => handleQuantityChange(1)}
-                className="p-2.5 hover:bg-[#F5E6D3]/20"
-                disabled={!isInStock}
-              >
-                <Plus className="w-3 h-3 text-gray-900" />
-              </button>
-            </div>
+        <div className="max-w-md mx-auto flex items-center gap-2">
+          <div className="min-w-[72px] leading-tight">
+            <div className="text-lg font-medium text-[#8a6342]">₹{totalPrice.toLocaleString()}</div>
+            {totalSaving > 0 && (
+              <div className="line-through text-gray-400 text-xs">₹{totalRegularPrice.toLocaleString()}</div>
+            )}
           </div>
-          {/* Add this inside the mobile bottom bar, above the price section */}
-{isCover && (
-<div className="bg-gradient-to-r from-emerald-500 to-green-600 text-white px-3 py-2 rounded-lg mb-3 flex items-center justify-center gap-2 shadow-lg">
-  <Sparkles className="w-3 h-3 animate-pulse" />
-  <span className="text-[10px] font-bold uppercase tracking-wider">
-    Free Gifts Worth ₹250 on ₹{FREE_GIFT_MIN_COVER_TOTAL}+ or {FREE_GIFT_MIN_COVER_QTY} Covers
-  </span>
-</div>
-)}
-
-          <div className="flex gap-3">
-            <button
-              className="flex-1 bg-gradient-to-r from-[#9e734d] to-[#8a6342] text-white font-bold px-4 py-3.5 text-xs tracking-widest uppercase rounded disabled:opacity-50"
-              onClick={handleAddToCart}
-              disabled={isAddingToCart || !isInStock}
-            >
-              {isAddingToCart ? 'Added' : !isInStock ? 'Out of Stock' : 'Add to Cart'}
-            </button>
-            <button
-              className="flex-1 border-2 border-black text-black font-medium px-4 py-3.5 text-xs tracking-widest uppercase hover:bg-black hover:text-white transition-colors rounded disabled:opacity-50"
-              onClick={handleBuyNow}
-              disabled={isBuyingNow || !isInStock}
-            >
-              {isBuyingNow ? 'Processing' : !isInStock ? 'Unavailable' : 'Buy Now'}
-            </button>
-          </div>
+          <button
+            className="flex-1 border-2 border-[#9e734d] text-[#8a6342] font-medium px-2 py-3 text-xs tracking-wide uppercase rounded whitespace-nowrap disabled:opacity-50"
+            onClick={handleAddToCart}
+            disabled={isAddingToCart || !isInStock}
+          >
+            {isAddingToCart ? 'Added' : 'Add to Cart'}
+          </button>
+          <button
+            className="flex-1 bg-gradient-to-r from-[#9e734d] to-[#8a6342] text-white font-bold px-2 py-3 text-xs tracking-wide uppercase rounded whitespace-nowrap disabled:opacity-50"
+            onClick={handleBuyNow}
+            disabled={isBuyingNow || !isInStock}
+          >
+            {isBuyingNow ? 'Processing' : !isInStock ? 'Out of Stock' : 'Buy Now'}
+          </button>
         </div>
       </div>
 
-      {/* Tabs, FAQ, Reviews, Related */}
+      {/* Tabs, FAQ */}
       <div className="max-w-7xl mx-auto mt-20 px-4">
         <div className="border-t border-gray-100">
           <Tab.Group>
@@ -903,9 +909,6 @@ export default function ProductClient({
 
       <div className="max-w-7xl mx-auto mt-20 px-4">
         <ProductFAQ productSlug={slug} productName={product.name} />
-      </div>
-      <div className="max-w-7xl mx-auto mt-20 px-4">
-        <ProductReviews productId={product.id} productName={product.name} />
       </div>
 
       <style jsx>{`

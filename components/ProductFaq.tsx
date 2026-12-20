@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { ChevronDownIcon } from '@heroicons/react/24/outline';
 import { Crown, Sparkles, MessageCircle } from 'lucide-react';
+import { DELIVERY_TIME, DISPATCH_TIME, REFUND_TIME, RETURN_WINDOW, WARRANTY } from '../lib/storePolicy';
 
 interface FAQ {
   question: string;
@@ -26,8 +27,8 @@ const faqData: Record<string, FAQ[]> = {
       answer: "Absolutely! All Caishen United cases are designed with wireless charging compatibility. They work seamlessly with MagSafe and standard Qi wireless chargers, allowing you to charge your device without removing the case."
     },
     {
-      question: "How long does the lifetime warranty last?",
-      answer: "Our lifetime warranty covers manufacturing defects and normal wear for as long as you own the product. If your case develops any issues related to materials or craftsmanship, we'll replace it at no cost. This warranty demonstrates our commitment to lasting quality."
+      question: "How long does the warranty last?",
+      answer: `All phone cases and accessories come with a ${WARRANTY} covering manufacturing defects, material flaws and workmanship issues. Defective products are replaced free within the warranty period. Accidental damage and normal wear and tear are not covered.`
     },
     {
       question: "Does the case protect against drops?",
@@ -47,7 +48,7 @@ const faqData: Record<string, FAQ[]> = {
     },
     {
       question: "What is your return policy?",
-      answer: "We offer a 30-day hassle-free return policy. If you're not completely satisfied with your purchase, you can return the product in its original condition for a full refund. Your satisfaction is our priority."
+      answer: `Eligible returns must be requested within ${RETURN_WINDOW} of delivery. Items must be unused, in original packaging and with proof of purchase. Once the returned item is inspected and approved, the refund is processed within ${REFUND_TIME}. Custom-made and hygiene-sensitive items can be returned only if defective on arrival.`
     },
     {
       question: "How should I clean my case?",
@@ -61,27 +62,27 @@ const faqData: Record<string, FAQ[]> = {
   'default': [
     {
       question: "What makes Caishen United different from other brands?",
-      answer: "Caishen United combines military-grade protection with timeless design. Inspired by the ancient deity of prosperity, we believe your devices deserve premium protection that doesn't compromise on aesthetics. Every product undergoes rigorous testing and comes with a lifetime warranty."
+      answer: `Caishen United combines military-grade protection with timeless design. Inspired by the ancient deity of prosperity, we believe your devices deserve premium protection that doesn't compromise on aesthetics. Every product undergoes rigorous testing and comes with a ${WARRANTY}.`
     },
     {
       question: "What is your warranty policy?",
-      answer: "All Caishen United products come with a lifetime warranty against manufacturing defects. We stand behind our craftsmanship, and if any issues arise from normal use, we'll replace your product at no cost. This demonstrates our commitment to lasting quality."
+      answer: `All phone cases and accessories come with a ${WARRANTY} against manufacturing defects. Defective products are replaced free within the warranty period. Contact support with your order number and clear photos or a video of the issue.`
     },
     {
       question: "Do you offer international shipping?",
-      answer: "Currently, we ship within India with free delivery on orders above ₹999. We're working on expanding to international markets. Subscribe to our newsletter to be notified when we start shipping to your region."
+      answer: "Currently, we ship across India with free delivery. We're working on expanding to international markets. Subscribe to our newsletter to be notified when we start shipping to your region."
     },
     {
       question: "How long does delivery take?",
-      answer: "Orders are typically processed within 24 hours and delivered within:\n• Metro cities: 2-3 business days\n• Tier 2 cities: 3-5 business days\n• Remote areas: 5-7 business days\n\nYou'll receive tracking information once your order ships."
+      answer: `Orders are dispatched within ${DISPATCH_TIME}. Delivery usually takes ${DELIVERY_TIME}:\n• Metro cities: 3-4 days\n• Tier 2 cities: 4-6 days\n• Remote areas: 5-7 days\n\nYou'll receive tracking details by email once your order ships.`
     },
     {
       question: "Can I exchange my product for a different model?",
-      answer: "Yes! Within 30 days of delivery, you can exchange your product for a different model or color (subject to availability). The product must be in original condition with all packaging intact. Contact our support team to initiate an exchange."
+      answer: `Yes! Contact our support team within ${RETURN_WINDOW} of delivery to exchange for a different model or color (subject to availability). The product must be unused and in its original packaging.`
     },
     {
       question: "Are your products authentic?",
-      answer: "100% authentic! All Caishen United products are:\n• Manufactured to our exact specifications\n• Quality tested before shipping\n• Come with authenticity certificates\n• Protected by our lifetime warranty\n• Shipped directly from our warehouse"
+      answer: `100% authentic! All Caishen United products are:\n• Manufactured to our exact specifications\n• Quality tested before shipping\n• Come with authenticity certificates\n• Covered by a ${WARRANTY}\n• Shipped directly from our warehouse`
     },
     {
       question: "Do you offer bulk orders or corporate gifting?",

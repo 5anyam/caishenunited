@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useCart } from "../lib/cart";
 import { getFreeGiftStatus, FREE_GIFT_MIN_COVER_TOTAL, FREE_GIFT_MIN_COVER_QTY } from "../lib/freeGifts";
+import { lineTotal, packSaving } from "../lib/pricing";
 import { Trash2, Minus, Plus, Package, X, ShoppingBag, CheckCircle, Gift } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -25,7 +26,7 @@ export default function CartDrawer() {
   const [showAddedNotification, setShowAddedNotification] = useState<boolean>(false);
 
 
-  const total: number = items.reduce((sum: number, i: CartItem) => sum + parseFloat(i.price) * i.quantity, 0);
+  const total: number = items.reduce((sum: number, i: CartItem) => sum + lineTotal(i), 0);
   const totalItems: number = items.reduce((sum: number, i: CartItem) => sum + i.quantity, 0);
   const freeGift = getFreeGiftStatus(items);
 
@@ -244,9 +245,12 @@ export default function CartDrawer() {
                                 </button>
                               </div>
                               <span className="text-xs sm:text-sm text-gray-600 font-medium">
-                                ₹{(parseFloat(item.price) * item.quantity).toLocaleString()}
+                                ₹{lineTotal(item).toLocaleString()}
                               </span>
                             </div>
+                              {packSaving(item) > 0 && (
+                              <p className="text-xs text-green-600 mt-1">2 Pack offer: ₹{packSaving(item)} off</p>
+                              )}
                           </div>
                         </div>
                       </div>
