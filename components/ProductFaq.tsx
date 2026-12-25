@@ -70,7 +70,7 @@ const faqData: Record<string, FAQ[]> = {
     },
     {
       question: "Do you offer international shipping?",
-      answer: "Currently, we ship across India with free delivery. We're working on expanding to international markets. Subscribe to our newsletter to be notified when we start shipping to your region."
+      answer: "Currently, we ship across India. Shipping is free on all orders, with no minimum order amount. We're working on expanding to international markets. Subscribe to our newsletter to be notified when we start shipping to your region."
     },
     {
       question: "How long does delivery take?",

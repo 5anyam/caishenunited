@@ -151,13 +151,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                     "brand": "Caishen United"
                   }
                 ]
-              },
-              "aggregateRating": {
-                "@type": "AggregateRating",
-                "ratingValue": "4.8",
-                "reviewCount": "150",
-                "bestRating": "5",
-                "worstRating": "1"
               }
             })
           }}

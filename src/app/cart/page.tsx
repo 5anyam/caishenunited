@@ -1,8 +1,9 @@
 'use client';
 import Link from "next/link";
 import { useCart } from "../../../lib/cart";
-import { lineTotal, packSaving } from "../../../lib/pricing";
-import { Trash2, Minus, Plus, Package, Star } from "lucide-react";
+import { AUTO_COUPON, lineTotal, packSaving } from "../../../lib/pricing";
+import { autoCouponDiscount, CouponNudge, FreeGiftProgress } from "../../../components/CartOffers";
+import { Trash2, Minus, Plus, Package } from "lucide-react";
 
 
 export default function CartPage() {
@@ -19,6 +20,7 @@ export default function CartPage() {
 
 
   const discountAmount = mrpTotal - total;
+  const couponDiscount = autoCouponDiscount(total);
 
 
   return (
@@ -101,12 +103,6 @@ export default function CartPage() {
                               <h3 className="text-sm font-light text-gray-900 dark:text-white line-clamp-2">
                                 {item.name}
                               </h3>
-                              <div className="flex items-center gap-1 mt-2">
-                                {[...Array(5)].map((_, i) => (
-                                  <Star key={i} className="w-3 h-3 text-gray-400 dark:text-gray-500 fill-[#9e734d] dark:fill-[#9e734d]/80" />
-                                ))}
-                                <span className="text-xs text-gray-500 dark:text-gray-400 ml-1 font-light">4.8</span>
-                              </div>
                             </div>
 
 
@@ -234,6 +230,13 @@ export default function CartPage() {
                     )}
 
 
+                    {couponDiscount > 0 && (
+                      <div className="flex justify-between text-sm text-green-600 font-light">
+                        <span>Coupon ({AUTO_COUPON})</span>
+                        <span>-₹{couponDiscount.toLocaleString()}</span>
+                      </div>
+                    )}
+
                     <div className="flex justify-between text-sm text-gray-600 dark:text-gray-400 font-light">
                       <span>Shipping</span>
                       <span className="text-green-600 font-medium">Free</span>
@@ -243,7 +246,12 @@ export default function CartPage() {
 
                   <div className="flex justify-between mb-8">
                     <span className="text-sm font-light text-gray-900 dark:text-white uppercase tracking-widest">Total</span>
-                    <span className="text-lg font-light text-gray-900 dark:text-white">₹{total.toLocaleString()}</span>
+                    <span className="text-lg font-light text-gray-900 dark:text-white">₹{(total - couponDiscount).toLocaleString()}</span>
+                  </div>
+
+                  <div className="space-y-3 mb-6">
+                    <CouponNudge subtotal={total} />
+                    <FreeGiftProgress items={items} />
                   </div>
 
 
@@ -269,7 +277,7 @@ export default function CartPage() {
                   <div className="mt-8 pt-8 border-t border-gray-200 dark:border-[#9e734d]/20">
                     <div className="space-y-3 text-xs text-gray-600 dark:text-gray-400 font-light">
                       <p>• Premium Protection</p>
-                      <p>• Free Shipping</p>
+                      <p>• Free shipping on all orders</p>
                       <p>• Secure Checkout</p>
                     </div>
                   </div>

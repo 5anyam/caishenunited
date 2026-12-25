@@ -1,8 +1,9 @@
 'use client';
 import Link from "next/link";
 import { useCart } from "../lib/cart";
-import { getFreeGiftStatus, FREE_GIFT_MIN_COVER_TOTAL, FREE_GIFT_MIN_COVER_QTY } from "../lib/freeGifts";
-import { lineTotal, packSaving } from "../lib/pricing";
+import { getFreeGiftStatus } from "../lib/freeGifts";
+import { AUTO_COUPON, lineTotal, packSaving } from "../lib/pricing";
+import { autoCouponDiscount, CouponNudge, FreeGiftProgress } from "./CartOffers";
 import { Trash2, Minus, Plus, Package, X, ShoppingBag, CheckCircle, Gift } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -43,6 +44,7 @@ export default function CartDrawer() {
 
 
   const discountAmount: number = mrpTotal - total;
+  const couponDiscount: number = autoCouponDiscount(total);
 
 
 
@@ -258,12 +260,11 @@ export default function CartDrawer() {
                   })}
                 </div>
 
-                {/* Free Gifts Section - mobile cover orders only */}
-                {!freeGift.eligible && freeGift.coverQty > 0 && (
-                  <div className="border-t-4 border-emerald-100 bg-emerald-50 p-3 text-center text-[11px] text-emerald-800 font-medium">
-                    🎁 Add one more cover to get Free Gifts Worth ₹250 (on cover orders of ₹{FREE_GIFT_MIN_COVER_TOTAL}+ or any {FREE_GIFT_MIN_COVER_QTY} covers)
-                  </div>
-                )}
+                {/* Offers: auto coupon + free gift progress */}
+                <div className="space-y-2 border-t-4 border-gray-100 p-3">
+                  <CouponNudge subtotal={total} />
+                  <FreeGiftProgress items={items} />
+                </div>
                 {freeGift.eligible && (
                 <div className="border-t-4 border-emerald-100 bg-gradient-to-br from-emerald-50 to-green-50 p-3 sm:p-4">
                   {/* Header */}
@@ -343,6 +344,13 @@ export default function CartDrawer() {
                 )}
 
 
+                {couponDiscount > 0 && (
+                  <div className="flex justify-between text-xs sm:text-sm text-green-600 font-medium">
+                    <span>Coupon ({AUTO_COUPON})</span>
+                    <span>-₹{couponDiscount.toLocaleString()}</span>
+                  </div>
+                )}
+
                 <div className="flex justify-between text-xs sm:text-sm text-gray-600">
                   <span>Shipping</span>
                   <span className="text-green-600 font-medium">Free</span>
@@ -363,7 +371,7 @@ export default function CartDrawer() {
 
                 <div className="flex justify-between pt-2 sm:pt-3 border-t border-gray-200">
                   <span className="text-sm sm:text-base font-semibold text-gray-900">Total</span>
-                  <span className="text-base sm:text-lg font-bold text-gray-900">₹{total.toLocaleString()}</span>
+                  <span className="text-base sm:text-lg font-bold text-gray-900">₹{(total - couponDiscount).toLocaleString()}</span>
                 </div>
               </div>
 
@@ -396,8 +404,8 @@ export default function CartDrawer() {
               <div className="px-4 sm:px-6 pb-4 sm:pb-6 pt-2 sm:pt-3 border-t border-gray-100">
                 <div className="flex items-center justify-center gap-3 sm:gap-6 text-[10px] sm:text-xs text-gray-600">
                   <span>✓ Secure</span>
-                  <span>✓ Free Ship</span>
-                  <span>✓ Easy Returns</span>
+                  <span>✓ Free Shipping</span>
+                  <span>✓ 7-Day Returns</span>
                 </div>
               </div>
             </div>

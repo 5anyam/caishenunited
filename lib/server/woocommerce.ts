@@ -149,6 +149,11 @@ export function getProductReviews(productId: number): Promise<Review[]> {
   });
 }
 
+// Latest approved reviews across all products (for the homepage).
+export function getRecentReviews(): Promise<(Review & { product_name: string })[]> {
+  return wcGet('/products/reviews', { per_page: 12, status: 'approved', orderby: 'date', order: 'desc' }, 300);
+}
+
 export function createProductReview(body: {
   product_id: number;
   review: string;

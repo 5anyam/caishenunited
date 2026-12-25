@@ -27,6 +27,7 @@ import {
   PACK_SIZE,
 } from '../../../../lib/pricing'
 import { BUY_BUTTON_NOTE } from '../../../../lib/storePolicy'
+import ProductReviews from '../../../../components/ProductReviews'
 import {
   Heart,
   Star,
@@ -452,8 +453,8 @@ export default function ProductClient({
 
             {/* Rating */}
             <div className="flex items-center gap-4 pb-8 border-b border-gray-100">
-              {(product.rating_count ?? 0) > 0 && (
-                <div className="flex items-center gap-2">
+              {(product.rating_count ?? 0) > 0 ? (
+                <a href="#reviews" className="flex items-center gap-2">
                   <div className="flex items-center gap-1">
                     {[...Array(5)].map((_, i) => (
                       <Star
@@ -469,7 +470,11 @@ export default function ProductClient({
                   <span className="text-xs text-gray-600 font-light">
                     {parseFloat(product.average_rating || '0').toFixed(1)} ({product.rating_count} review{product.rating_count === 1 ? '' : 's'})
                   </span>
-                </div>
+                </a>
+              ) : (
+                <a href="#reviews" className="text-xs text-gray-600 font-light underline underline-offset-4 hover:text-[#9e734d]">
+                  Be the first to review
+                </a>
               )}
               <button
                 onClick={() => setIsWishlisted(!isWishlisted)}
@@ -909,6 +914,9 @@ export default function ProductClient({
 
       <div className="max-w-7xl mx-auto mt-20 px-4">
         <ProductFAQ productSlug={slug} productName={product.name} />
+      </div>
+      <div className="max-w-7xl mx-auto mt-20 px-4">
+        <ProductReviews productId={product.id} productName={product.name} />
       </div>
 
       <style jsx>{`

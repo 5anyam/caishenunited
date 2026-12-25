@@ -34,6 +34,9 @@ export function lineTotal(line: PricedLine): number {
   return Number(line.price) * line.quantity - packSaving(line);
 }
 
+// Applied automatically in the cart and at checkout once the order qualifies.
+export const AUTO_COUPON = 'CAISHEN10';
+
 export type PaymentMethod = 'online' | 'cod';
 
 export function validateCoupon(

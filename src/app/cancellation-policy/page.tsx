@@ -49,7 +49,7 @@ export default function CancellationPolicyPage() {
               <div>
                 <h2 className="text-xl font-semibold text-gray-900 mb-2">Refund Process</h2>
                 <p className="text-gray-700">
-                  If your cancellation request is approved before processing or dispatch, your payment will be refunded to your original method within 3-7 business days.
+                  If your cancellation request is approved before processing or dispatch, your payment will be refunded to your original method within 5–7 business days.
                 </p>
                 <p className="text-gray-700 mt-1">
                   Orders that have already been shipped cannot be cancelled. In that case, you may refer to our Returns & Refund Policy after delivery.

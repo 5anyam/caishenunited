@@ -324,7 +324,7 @@ export default function SearchPage() {
                   </li>
                   <li className="flex items-start gap-2">
                     <span className="w-1 h-1 rounded-full bg-[#9e734d] mt-1.5 flex-shrink-0" />
-                    <span>Free shipping</span>
+                    <span>Free shipping on all orders</span>
                   </li>
                 </ul>
               </div>

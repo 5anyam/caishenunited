@@ -192,7 +192,7 @@ export default function ShippingPolicy() {
               },
               {
                 question: "Are there any shipping charges?",
-                answer: "Shipping charges may vary based on your location and order value. Free shipping is often available for orders above a certain amount. Check your cart for exact details."
+                answer: "Shipping is free on all orders across India. There is no minimum order amount. Cash on Delivery orders have a ₹100 COD charge."
               },
               {
                 question: "Can I change my delivery address after placing an order?",

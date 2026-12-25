@@ -39,7 +39,7 @@ const HomeFAQ: React.FC = () => {
     },
     {
       question: "Do you ship across India?",
-      answer: "Yes. We deliver across India with secure packaging. Orders are dispatched within 24–48 business hours and delivered in 3–7 business days. Delivery is free."
+      answer: "Yes. We deliver across India with secure packaging. Orders are dispatched within 24–48 business hours and delivered in 3–7 business days. Shipping is free on all orders, with no minimum order amount."
     }
   ];
 

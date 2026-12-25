@@ -4,7 +4,7 @@ import React, { useState, useEffect, ChangeEvent, FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useCart } from "../../../lib/cart";
 import { getFreeGiftStatus, FREE_GIFT_MIN_COVER_TOTAL, FREE_GIFT_MIN_COVER_QTY, MIN_ORDER_FOR_OFFERS } from "../../../lib/freeGifts";
-import { COD_FEE, lineTotal, packSaving, validateCoupon as validateCouponRule } from "../../../lib/pricing";
+import { AUTO_COUPON, COD_FEE, lineTotal, packSaving, validateCoupon as validateCouponRule } from "../../../lib/pricing";
 import { INDIAN_STATES } from "../../../lib/indianStates";
 import { useAuth } from "../../../lib/AuthContext"; // ✅ Auth integration
 import { toast } from "../../../hooks/use-toast";
@@ -165,6 +165,18 @@ export default function Checkout(): React.ReactElement {
   const [couponDiscount, setCouponDiscount] = useState<number>(0);
   const [couponError, setCouponError] = useState<string>("");
   const [isApplyingCoupon, setIsApplyingCoupon] = useState<boolean>(false);
+  // CAISHEN10 is applied by itself once the order qualifies, unless the
+  // customer removes it.
+  const [autoCouponOff, setAutoCouponOff] = useState<boolean>(false);
+  useEffect(() => {
+    if (appliedCoupon || autoCouponOff) return;
+    const v = validateCouponRule(AUTO_COUPON, total);
+    if (v.valid) {
+      setAppliedCoupon(v.code);
+      setCouponCode(v.code);
+      setCouponDiscount(v.discount);
+    }
+  }, [total, appliedCoupon, autoCouponOff]);
 
   const subtotalAfterCoupon = total - couponDiscount;
   const finalTotal = subtotalAfterCoupon + deliveryCharges;
@@ -250,6 +262,7 @@ export default function Checkout(): React.ReactElement {
   };
 
   const handleRemoveCoupon = (): void => {
+    if (appliedCoupon === AUTO_COUPON) setAutoCouponOff(true);
     setAppliedCoupon("");
     setCouponDiscount(0);
     setCouponCode("");
@@ -1209,7 +1222,7 @@ export default function Checkout(): React.ReactElement {
             <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-gray-500 text-xs font-light">
               <span>• SSL Secured</span>
               <span>• Encrypted Payments</span>
-              <span>• Free Delivery</span>
+              <span>• Free shipping on all orders</span>
             </div>
           </div>
         </div>

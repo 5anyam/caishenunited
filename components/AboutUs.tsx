@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { CUSTOMER_COUNT } from '../lib/storePolicy';
 import Link from 'next/link';
 import { 
   Shield, Award, Zap, RefreshCw, Headphones, Cable, Star, CheckCircle
@@ -189,12 +190,12 @@ export default function AboutUsSection() {
               <div className="text-xs uppercase tracking-wider text-gray-500">Device Models</div>
             </div>
             <div className="text-center">
-              <div className="text-3xl lg:text-4xl font-light text-gray-900 mb-2">50K+</div>
+              <div className="text-3xl lg:text-4xl font-light text-gray-900 mb-2">{CUSTOMER_COUNT}</div>
               <div className="text-xs uppercase tracking-wider text-gray-500">Happy Customers</div>
             </div>
             <div className="text-center">
-              <div className="text-3xl lg:text-4xl font-light text-gray-900 mb-2">4.9★</div>
-              <div className="text-xs uppercase tracking-wider text-gray-500">Average Rating</div>
+              <div className="text-3xl lg:text-4xl font-light text-gray-900 mb-2">7-Day</div>
+              <div className="text-xs uppercase tracking-wider text-gray-500">Easy Returns</div>
             </div>
             <div className="text-center">
               <div className="text-3xl lg:text-4xl font-light text-gray-900 mb-2">100%</div>

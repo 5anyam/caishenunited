@@ -9,3 +9,9 @@ export const WARRANTY = '30-day warranty';
 
 export const BUY_BUTTON_NOTE =
   'Dispatch 24–48 hours me · Delivery 3–7 business days · COD available hai (₹100 extra charge) · 7-day return · Tracking email par milega';
+
+// Customer count shown on the homepage and About page. Keep it to a number the
+// business can back up (website + marketplace orders).
+export const CUSTOMER_COUNT = '10,000+';
+
+export const SHIPPING_NOTE = 'Free shipping on all orders across India, no minimum order amount';

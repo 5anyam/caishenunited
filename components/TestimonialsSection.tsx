@@ -160,7 +160,7 @@ const TestimonialsCarousel = () => {
             </div>
             <div className="text-left">
               <p className="text-gray-900 font-light text-sm">
-                Join 5,000+ satisfied customers
+                Join 10,000+ satisfied customers
               </p>
             </div>
           </div>
